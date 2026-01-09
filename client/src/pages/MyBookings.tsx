@@ -1,0 +1,216 @@
+import { useState } from 'react';
+import { Header } from '@/components/layout/Header';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { 
+  Calendar, 
+  Clock, 
+  MapPin, 
+  Star, 
+  RotateCcw, 
+  ChevronRight,
+  MessageSquare,
+  Phone
+} from 'lucide-react';
+import { mockBookings, nurses } from '@/lib/data';
+import { format } from 'date-fns';
+import { Link } from 'wouter';
+import { cn } from '@/lib/utils';
+
+const statusColors = {
+  pending: 'bg-amber-100 text-amber-700',
+  confirmed: 'bg-blue-100 text-blue-700',
+  'in-progress': 'bg-purple-100 text-purple-700',
+  completed: 'bg-green-100 text-green-700',
+  cancelled: 'bg-gray-100 text-gray-600',
+};
+
+const statusLabels = {
+  pending: 'Pending',
+  confirmed: 'Confirmed',
+  'in-progress': 'In Progress',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+};
+
+export default function MyBookings() {
+  const [activeTab, setActiveTab] = useState('upcoming');
+
+  const upcomingBookings = mockBookings.filter(b => 
+    b.status === 'pending' || b.status === 'confirmed' || b.status === 'in-progress'
+  );
+  const pastBookings = mockBookings.filter(b => 
+    b.status === 'completed' || b.status === 'cancelled'
+  );
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <Header />
+      
+      <div className="max-w-3xl mx-auto px-4 py-8">
+        <h1 className="text-2xl font-bold text-gray-900 mb-6">My Bookings</h1>
+
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="grid w-full grid-cols-2 mb-6">
+            <TabsTrigger value="upcoming" data-testid="tab-upcoming">
+              Upcoming ({upcomingBookings.length})
+            </TabsTrigger>
+            <TabsTrigger value="past" data-testid="tab-past">
+              Past ({pastBookings.length})
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="upcoming" className="space-y-4">
+            {upcomingBookings.length === 0 ? (
+              <Card className="p-8 text-center">
+                <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-4">
+                  <Calendar className="w-8 h-8 text-gray-400" />
+                </div>
+                <h3 className="font-semibold text-gray-900 mb-2">No upcoming bookings</h3>
+                <p className="text-gray-500 mb-4">Book a nurse visit to get started</p>
+                <Link href="/">
+                  <Button data-testid="button-book-now">Book Now</Button>
+                </Link>
+              </Card>
+            ) : (
+              upcomingBookings.map(booking => (
+                <BookingCard key={booking.id} booking={booking} />
+              ))
+            )}
+          </TabsContent>
+
+          <TabsContent value="past" className="space-y-4">
+            {pastBookings.length === 0 ? (
+              <Card className="p-8 text-center">
+                <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-4">
+                  <Clock className="w-8 h-8 text-gray-400" />
+                </div>
+                <h3 className="font-semibold text-gray-900 mb-2">No past bookings</h3>
+                <p className="text-gray-500">Your completed bookings will appear here</p>
+              </Card>
+            ) : (
+              pastBookings.map(booking => (
+                <BookingCard key={booking.id} booking={booking} isPast />
+              ))
+            )}
+          </TabsContent>
+        </Tabs>
+      </div>
+    </div>
+  );
+}
+
+function BookingCard({ booking, isPast = false }: { booking: typeof mockBookings[0], isPast?: boolean }) {
+  const [showRating, setShowRating] = useState(false);
+  const [rating, setRating] = useState(0);
+
+  return (
+    <Card className="overflow-hidden" data-testid={`booking-${booking.id}`}>
+      <div className="p-5">
+        <div className="flex items-start justify-between mb-4">
+          <div>
+            <h3 className="font-semibold text-gray-900">{booking.service.name}</h3>
+            <p className="text-sm text-gray-500 mt-0.5">Booking ID: {booking.id}</p>
+          </div>
+          <Badge className={cn('border-0', statusColors[booking.status])}>
+            {statusLabels[booking.status]}
+          </Badge>
+        </div>
+
+        <div className="space-y-3 mb-4">
+          <div className="flex items-center gap-3 text-sm">
+            <Calendar className="w-4 h-4 text-gray-400" />
+            <span>{format(new Date(booking.date), 'EEE, MMM d, yyyy')}</span>
+            <span className="text-gray-300">•</span>
+            <Clock className="w-4 h-4 text-gray-400" />
+            <span>{booking.time}</span>
+          </div>
+          <div className="flex items-start gap-3 text-sm">
+            <MapPin className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+            <span className="text-gray-600">{booking.address.full}</span>
+          </div>
+        </div>
+
+        {booking.nurse && (
+          <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl mb-4">
+            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+              <span className="font-bold text-primary">{booking.nurse.name[0]}</span>
+            </div>
+            <div className="flex-1">
+              <p className="font-medium text-gray-900">{booking.nurse.name}</p>
+              <div className="flex items-center gap-1 text-sm">
+                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                <span>{booking.nurse.rating}</span>
+              </div>
+            </div>
+            {!isPast && (
+              <div className="flex gap-2">
+                <Button variant="ghost" size="icon" className="h-8 w-8">
+                  <Phone className="w-4 h-4" />
+                </Button>
+                <Button variant="ghost" size="icon" className="h-8 w-8">
+                  <MessageSquare className="w-4 h-4" />
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between pt-4 border-t">
+          <div>
+            <span className="text-sm text-gray-500">Total</span>
+            <p className="font-bold text-primary">₹{booking.totalPrice}</p>
+          </div>
+          
+          {isPast && booking.status === 'completed' && !showRating ? (
+            <div className="flex gap-2">
+              <Button 
+                variant="outline" 
+                size="sm"
+                onClick={() => setShowRating(true)}
+                data-testid={`button-rate-${booking.id}`}
+              >
+                <Star className="w-4 h-4 mr-1" />
+                Rate Service
+              </Button>
+              <Link href={`/book/${booking.service.id}`}>
+                <Button size="sm" data-testid={`button-rebook-${booking.id}`}>
+                  <RotateCcw className="w-4 h-4 mr-1" />
+                  Book Again
+                </Button>
+              </Link>
+            </div>
+          ) : isPast && showRating ? (
+            <div className="flex items-center gap-2">
+              {[1, 2, 3, 4, 5].map(star => (
+                <button
+                  key={star}
+                  onClick={() => setRating(star)}
+                  className="p-1"
+                  data-testid={`star-${star}`}
+                >
+                  <Star 
+                    className={cn(
+                      "w-6 h-6 transition-colors",
+                      star <= rating ? "text-amber-400 fill-amber-400" : "text-gray-300"
+                    )} 
+                  />
+                </button>
+              ))}
+              <Button size="sm" className="ml-2" onClick={() => setShowRating(false)}>
+                Submit
+              </Button>
+            </div>
+          ) : (
+            <Button variant="ghost" size="sm" data-testid={`button-details-${booking.id}`}>
+              View Details
+              <ChevronRight className="w-4 h-4 ml-1" />
+            </Button>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
