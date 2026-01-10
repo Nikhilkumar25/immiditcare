@@ -57,17 +57,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      
-      if (session?.user) {
-        await ensureProfileExists(session.user);
-        await fetchProfile(session.user.id);
-      }
-      
-      setLoading(false);
-    });
+    supabase.auth.getSession()
+      .then(async ({ data: { session }, error }) => {
+        if (error) {
+          console.error('Error getting session:', error);
+          setLoading(false);
+          return;
+        }
+        
+        setSession(session);
+        setUser(session?.user ?? null);
+        
+        if (session?.user) {
+          try {
+            await ensureProfileExists(session.user);
+            await fetchProfile(session.user.id);
+          } catch (e) {
+            console.error('Error setting up profile:', e);
+          }
+        }
+        
+        setLoading(false);
+      })
+      .catch((error) => {
+        console.error('Failed to get session:', error);
+        setLoading(false);
+      });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
@@ -75,8 +90,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(session?.user ?? null);
 
         if (event === 'SIGNED_IN' && session?.user) {
-          await ensureProfileExists(session.user);
-          await fetchProfile(session.user.id);
+          try {
+            await ensureProfileExists(session.user);
+            await fetchProfile(session.user.id);
+          } catch (e) {
+            console.error('Error on sign in:', e);
+          }
         } else if (event === 'SIGNED_OUT') {
           setProfile(null);
         }
