@@ -1068,7 +1068,7 @@ export async function registerRoutes(
     try {
       const { applicationId, nurseData } = req.body;
 
-      // Create nurse profile
+      // Create nurse profile with all application data
       const { data: nurse, error: nurseError } = await supabaseAdmin
         .from('nurses')
         .insert({
@@ -1080,6 +1080,7 @@ export async function registerRoutes(
           city: nurseData.city,
           state: nurseData.state,
           pincode: nurseData.pincode,
+          bio: nurseData.experienceDetails || '',
           status: 'approved',
           verified: true,
           available: true,
