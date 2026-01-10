@@ -42,6 +42,13 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Profile ID is required" });
       }
       
+      // Check if profile exists to preserve role
+      const { data: existingProfile } = await supabaseAdmin
+        .from('profiles')
+        .select('role')
+        .eq('id', id)
+        .single();
+      
       const { data, error } = await supabaseAdmin
         .from('profiles')
         .upsert({
@@ -51,7 +58,7 @@ export async function registerRoutes(
           age: age ? parseInt(age) : null,
           gender: gender || null,
           blood_group: bloodGroup || null,
-          role: 'user',
+          role: existingProfile?.role || 'user',
         }, { onConflict: 'id' })
         .select()
         .single();
