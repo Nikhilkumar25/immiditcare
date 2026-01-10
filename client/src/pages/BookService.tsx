@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils';
 import { Link } from 'wouter';
 import { useAuth } from '@/lib/auth-context';
 import { useMutation } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { supabaseApi } from '@/lib/supabase-api';
 import { toast } from '@/hooks/use-toast';
 
 type BookingStep = 'service' | 'datetime' | 'address' | 'review';
@@ -119,10 +119,10 @@ export default function BookService() {
         throw new Error('Missing required booking data');
       }
 
-      const nurses = await api.getNurses(true);
+      const nurses = await supabaseApi.getNurses(true);
       const assignedNurse = nurses[0];
 
-      return api.createBooking({
+      return supabaseApi.createBooking({
         userId: user.id,
         nurseId: assignedNurse?.id || null,
         addressId: state.address.id || null,

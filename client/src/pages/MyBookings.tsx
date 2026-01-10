@@ -20,7 +20,7 @@ import { Link } from 'wouter';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth-context';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { supabaseApi } from '@/lib/supabase-api';
 import type { Booking } from '@shared/schema';
 
 const statusColors = {
@@ -45,7 +45,7 @@ export default function MyBookings() {
 
   const { data: bookings = [], isLoading } = useQuery({
     queryKey: ['bookings', user?.id],
-    queryFn: () => user?.id ? api.getUserBookings(user.id) : Promise.resolve([]),
+    queryFn: () => user?.id ? supabaseApi.getUserBookings(user.id) : Promise.resolve([]),
     enabled: !!user?.id,
   });
 
