@@ -21,6 +21,17 @@ function toCamelCase(obj: any): any {
   return result;
 }
 
+// Transform Supabase address to frontend Address format
+function transformAddress(data: any): any {
+  const camelData = toCamelCase(data);
+  return {
+    ...camelData,
+    full: camelData.line1 || camelData.full || '',
+    latitude: camelData.lat?.toString() || camelData.latitude || null,
+    longitude: camelData.lng?.toString() || camelData.longitude || null,
+  };
+}
+
 export const supabaseApi = {
   // Profiles
   getProfile: async (id: string): Promise<Profile | null> => {
@@ -45,7 +56,7 @@ export const supabaseApi = {
       throw new Error(data.error || 'Failed to fetch addresses');
     }
     const data = await response.json();
-    return (data || []).map(toCamelCase);
+    return (data || []).map(transformAddress);
   },
 
   createAddress: async (address: Partial<Address>): Promise<Address> => {
@@ -59,7 +70,7 @@ export const supabaseApi = {
       throw new Error(data.error || 'Failed to create address');
     }
     const data = await response.json();
-    return toCamelCase(data);
+    return transformAddress(data);
   },
 
   updateAddress: async (id: string, updates: Partial<Address>): Promise<Address> => {
@@ -73,7 +84,7 @@ export const supabaseApi = {
       throw new Error(data.error || 'Failed to update address');
     }
     const data = await response.json();
-    return toCamelCase(data);
+    return transformAddress(data);
   },
 
   deleteAddress: async (id: string): Promise<void> => {

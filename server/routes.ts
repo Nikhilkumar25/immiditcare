@@ -99,15 +99,15 @@ export async function registerRoutes(
         .insert({
           user_id: userId,
           label,
-          full,
+          line1: full,
           house_number: houseNumber || null,
           floor_number: floorNumber || null,
           landmark: landmark || null,
           city: city || null,
           state: state || null,
           pincode: pincode || null,
-          latitude: latitude || null,
-          longitude: longitude || null,
+          lat: latitude ? parseFloat(latitude) : null,
+          lng: longitude ? parseFloat(longitude) : null,
           is_default: isDefault || false,
         })
         .select()
@@ -129,15 +129,15 @@ export async function registerRoutes(
       
       const updateData: any = {};
       if (label !== undefined) updateData.label = label;
-      if (full !== undefined) updateData.full = full;
+      if (full !== undefined) updateData.line1 = full;
       if (houseNumber !== undefined) updateData.house_number = houseNumber || null;
       if (floorNumber !== undefined) updateData.floor_number = floorNumber || null;
       if (landmark !== undefined) updateData.landmark = landmark || null;
       if (city !== undefined) updateData.city = city || null;
       if (state !== undefined) updateData.state = state || null;
       if (pincode !== undefined) updateData.pincode = pincode || null;
-      if (latitude !== undefined) updateData.latitude = latitude || null;
-      if (longitude !== undefined) updateData.longitude = longitude || null;
+      if (latitude !== undefined) updateData.lat = latitude ? parseFloat(latitude) : null;
+      if (longitude !== undefined) updateData.lng = longitude ? parseFloat(longitude) : null;
       if (isDefault !== undefined) updateData.is_default = isDefault;
       
       const { data, error } = await supabaseAdmin
