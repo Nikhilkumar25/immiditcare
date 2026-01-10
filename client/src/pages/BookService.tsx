@@ -22,13 +22,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { services, generateTimeSlots, savedAddresses, nurses, TimeSlot, Address } from '@/lib/data';
+import { services, generateTimeSlots, nurses, TimeSlot, Address } from '@/lib/data';
 import { useBooking } from '@/lib/booking-context';
 import { cn } from '@/lib/utils';
 import { Link } from 'wouter';
 import { useAuth } from '@/lib/auth-context';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { supabaseApi } from '@/lib/supabase-api';
+import { AddressManager } from '@/components/AddressManager';
 import { toast } from '@/hooks/use-toast';
 
 type BookingStep = 'service' | 'datetime' | 'address' | 'review';
@@ -409,47 +410,7 @@ export default function BookService() {
 
             <Card className="p-5">
               <h3 className="font-semibold text-gray-900 mb-4">Service Address</h3>
-              <RadioGroup 
-                value={state.address?.id || ''} 
-                onValueChange={(val) => {
-                  const addr = savedAddresses.find(a => a.id === val);
-                  if (addr) setAddress(addr);
-                }}
-              >
-                {savedAddresses.map(addr => (
-                  <div 
-                    key={addr.id}
-                    className={cn(
-                      "flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all",
-                      state.address?.id === addr.id ? "border-primary bg-primary/5" : "border-gray-100"
-                    )}
-                    onClick={() => setAddress(addr)}
-                    data-testid={`address-${addr.id}`}
-                  >
-                    <RadioGroupItem value={addr.id} className="mt-1" />
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-primary" />
-                        <span className="font-medium text-gray-900">{addr.label}</span>
-                      </div>
-                      <p className="text-sm text-gray-500 mt-1">{addr.full}</p>
-                      {addr.landmark && (
-                        <p className="text-xs text-gray-400 mt-1">Landmark: {addr.landmark}</p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </RadioGroup>
-
-              <Button 
-                variant="outline" 
-                className="w-full mt-4"
-                onClick={() => setShowAddAddress(true)}
-                data-testid="button-add-address"
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Add New Address
-              </Button>
+              <AddressManager onSelectAddress={(addr) => setAddress(addr)} />
             </Card>
           </div>
         )}

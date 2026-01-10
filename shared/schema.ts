@@ -8,6 +8,8 @@ export const profiles = pgTable("profiles", {
   phone: text("phone"),
   name: text("name"),
   email: text("email"),
+  age: integer("age"),
+  gender: text("gender"),
   role: text("role").notNull().default("user"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

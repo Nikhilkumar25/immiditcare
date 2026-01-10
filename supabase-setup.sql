@@ -4,6 +4,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   phone TEXT,
   name TEXT,
   email TEXT,
+  age INTEGER,
+  gender TEXT,
   role TEXT NOT NULL DEFAULT 'user',
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
@@ -106,11 +108,22 @@ CREATE POLICY "Users can update their own bookings"
   ON bookings FOR UPDATE
   USING (auth.uid() = user_id);
 
--- Insert sample nurses
+-- RLS Policies for addresses (delete)
+CREATE POLICY "Users can delete their own addresses"
+  ON addresses FOR DELETE
+  USING (auth.uid() = user_id);
+
+-- Insert sample nurses with realistic profiles
 INSERT INTO nurses (name, phone, email, experience, specializations, rating, reviews, verified, available)
 VALUES 
-  ('Priya Sharma', '9876543210', 'priya.sharma@email.com', '8 years', ARRAY['ICU Care', 'IV Therapy', 'Wound Care'], '4.9', 156, true, true),
-  ('Anjali Patel', '9876543211', 'anjali.patel@email.com', '5 years', ARRAY['General Nursing', 'Elder Care', 'Post-Surgery Care'], '4.8', 124, true, true),
-  ('Sunita Reddy', '9876543212', 'sunita.reddy@email.com', '6 years', ARRAY['Pediatric Care', 'Vaccinations', 'Home Visits'], '4.7', 98, true, true),
-  ('Meera Kumar', '9876543213', 'meera.kumar@email.com', '10 years', ARRAY['Critical Care', 'IV Therapy', 'Emergency Response'], '5.0', 203, true, true)
+  ('Priya Sharma', '+919876543210', 'priya.sharma@immidit.care', '8 years', ARRAY['ICU Care', 'IV Therapy', 'Wound Care', 'Emergency Response'], '4.9', 156, true, true),
+  ('Anjali Patel', '+919876543211', 'anjali.patel@immidit.care', '5 years', ARRAY['General Nursing', 'Elder Care', 'Post-Surgery Care'], '4.8', 124, true, true),
+  ('Sunita Reddy', '+919876543212', 'sunita.reddy@immidit.care', '6 years', ARRAY['Pediatric Care', 'Vaccinations', 'Home Visits'], '4.7', 98, true, true),
+  ('Meera Kumar', '+919876543213', 'meera.kumar@immidit.care', '10 years', ARRAY['Critical Care', 'IV Therapy', 'Emergency Response'], '5.0', 203, true, true),
+  ('Kavita Nair', '+919876543214', 'kavita.nair@immidit.care', '7 years', ARRAY['Wound Dressing', 'IV Drips', 'Blood Sampling'], '4.8', 145, true, true),
+  ('Deepa Iyer', '+919876543215', 'deepa.iyer@immidit.care', '4 years', ARRAY['Home Care', 'Elderly Assistance', 'Medication Management'], '4.6', 87, true, true)
 ON CONFLICT DO NOTHING;
+
+-- Create admin profile (use a test phone number or your own)
+-- You'll need to sign up with this phone via the app, then run this to make it admin
+-- UPDATE profiles SET role = 'admin', name = 'Admin User' WHERE phone = '+919999999999';

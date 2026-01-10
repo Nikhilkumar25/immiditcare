@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import type { Booking, Nurse } from '@shared/schema';
+import type { Booking, Nurse, Profile, Address } from '@shared/schema';
 
 // Helper to convert camelCase to snake_case for Supabase
 function toSnakeCase(obj: any): any {
@@ -22,12 +22,83 @@ function toCamelCase(obj: any): any {
 }
 
 export const supabaseApi = {
+  // Profiles
+  getProfile: async (id: string): Promise<Profile | null> => {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', id)
+      .single();
+    
+    if (error) {
+      if (error.code === 'PGRST116') return null;
+      throw error;
+    }
+    return toCamelCase(data);
+  },
+
+  // Addresses
+  getUserAddresses: async (userId: string): Promise<Address[]> => {
+    const { data, error } = await supabase
+      .from('addresses')
+      .select('*')
+      .eq('user_id', userId)
+      .order('is_default', { ascending: false });
+    
+    if (error) throw error;
+    return (data || []).map(toCamelCase);
+  },
+
+  createAddress: async (address: Partial<Address>): Promise<Address> => {
+    const snakeAddress = toSnakeCase(address);
+    const { data, error } = await supabase
+      .from('addresses')
+      .insert(snakeAddress)
+      .select()
+      .single();
+    
+    if (error) throw error;
+    return toCamelCase(data);
+  },
+
+  updateAddress: async (id: string, updates: Partial<Address>): Promise<Address> => {
+    const snakeUpdates = toSnakeCase(updates);
+    const { data, error } = await supabase
+      .from('addresses')
+      .update(snakeUpdates)
+      .eq('id', id)
+      .select()
+      .single();
+    
+    if (error) throw error;
+    return toCamelCase(data);
+  },
+
+  deleteAddress: async (id: string): Promise<void> => {
+    const { error } = await supabase
+      .from('addresses')
+      .delete()
+      .eq('id', id);
+    
+    if (error) throw error;
+  },
+
   // Bookings
   getUserBookings: async (userId: string): Promise<Booking[]> => {
     const { data, error } = await supabase
       .from('bookings')
       .select('*')
       .eq('user_id', userId)
+      .order('scheduled_date', { ascending: false });
+    
+    if (error) throw error;
+    return (data || []).map(toCamelCase);
+  },
+
+  getAllBookings: async (): Promise<Booking[]> => {
+    const { data, error } = await supabase
+      .from('bookings')
+      .select('*')
       .order('scheduled_date', { ascending: false });
     
     if (error) throw error;
@@ -82,5 +153,16 @@ export const supabaseApi = {
     
     if (error) throw error;
     return toCamelCase(data);
+  },
+
+  // Admin - All Users
+  getAllProfiles: async (): Promise<Profile[]> => {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .order('created_at', { ascending: false });
+    
+    if (error) throw error;
+    return (data || []).map(toCamelCase);
   },
 };

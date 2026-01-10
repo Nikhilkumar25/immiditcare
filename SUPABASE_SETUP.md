@@ -97,6 +97,20 @@ The app already has these configured:
 - `verified` (BOOLEAN)
 - `available` (BOOLEAN)
 
+## Admin Account Setup
+
+After running the SQL script and creating your first account:
+
+1. Sign up with your phone number through the app
+2. Complete the profile (name, age, gender optional)
+3. Go to Supabase SQL Editor and run:
+   ```sql
+   UPDATE profiles 
+   SET role = 'admin' 
+   WHERE phone = '+919999999999';  -- Replace with your phone number
+   ```
+4. Refresh the app - you now have access to `/admin` dashboard
+
 ## Troubleshooting
 
 **Login not working?**
@@ -113,3 +127,8 @@ The app already has these configured:
 - Verify the booking was created (check Supabase Table Editor)
 - Ensure RLS policy allows user to read their own bookings
 - Check browser console for errors
+
+**Address CRUD not working?**
+- Verify RLS policies allow users to manage their own addresses
+- Check that user is logged in
+- Ensure addresses table was created properly

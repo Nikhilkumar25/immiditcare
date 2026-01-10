@@ -13,6 +13,7 @@ import NurseDashboard from "@/pages/NurseDashboard";
 import AdminDashboard from "@/pages/AdminDashboard";
 import InstantHelp from "@/pages/InstantHelp";
 import Login from "@/pages/Login";
+import CompleteProfile from "@/pages/CompleteProfile";
 import NotFound from "@/pages/not-found";
 import { Loader2 } from "lucide-react";
 
@@ -32,7 +33,7 @@ function Router() {
 }
 
 function AppContent() {
-  const { user, loading } = useAuth();
+  const { user, profile, loading } = useAuth();
 
   if (loading) {
     return (
@@ -44,6 +45,10 @@ function AppContent() {
 
   if (!user) {
     return <Login />;
+  }
+
+  if (!profile?.name) {
+    return <CompleteProfile />;
   }
 
   return (
