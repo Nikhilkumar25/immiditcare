@@ -65,8 +65,6 @@ function MapController({ geometry, onGeometryChange }: { geometry: any; onGeomet
       },
       edit: {
         featureGroup: drawnItems,
-        edit: true,
-        remove: true,
       },
     });
     map.addControl(drawControl);
