@@ -1,16 +1,182 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { insertAddressSchema, insertBookingSchema, insertNurseSchema } from "@shared/schema";
+import { z } from "zod";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  
+  // Profiles
+  app.get("/api/profile/:id", async (req, res) => {
+    try {
+      const profile = await storage.getProfile(req.params.id);
+      if (!profile) {
+        return res.status(404).json({ error: "Profile not found" });
+      }
+      res.json(profile);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch profile" });
+    }
+  });
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  app.patch("/api/profile/:id", async (req, res) => {
+    try {
+      const profile = await storage.updateProfile(req.params.id, req.body);
+      if (!profile) {
+        return res.status(404).json({ error: "Profile not found" });
+      }
+      res.json(profile);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update profile" });
+    }
+  });
+
+  // Addresses
+  app.get("/api/addresses/:userId", async (req, res) => {
+    try {
+      const addresses = await storage.getUserAddresses(req.params.userId);
+      res.json(addresses);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch addresses" });
+    }
+  });
+
+  app.post("/api/addresses", async (req, res) => {
+    try {
+      const data = insertAddressSchema.parse(req.body);
+      const address = await storage.createAddress(data);
+      res.status(201).json(address);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create address" });
+    }
+  });
+
+  // Nurses
+  app.get("/api/nurses", async (req, res) => {
+    try {
+      const availableOnly = req.query.available === 'true';
+      const nurses = availableOnly 
+        ? await storage.getAvailableNurses()
+        : await storage.getNurses();
+      res.json(nurses);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch nurses" });
+    }
+  });
+
+  app.get("/api/nurses/:id", async (req, res) => {
+    try {
+      const nurse = await storage.getNurse(req.params.id);
+      if (!nurse) {
+        return res.status(404).json({ error: "Nurse not found" });
+      }
+      res.json(nurse);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch nurse" });
+    }
+  });
+
+  app.post("/api/nurses", async (req, res) => {
+    try {
+      const data = insertNurseSchema.parse(req.body);
+      const nurse = await storage.createNurse(data);
+      res.status(201).json(nurse);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create nurse" });
+    }
+  });
+
+  // Bookings
+  app.get("/api/bookings/:userId", async (req, res) => {
+    try {
+      const bookings = await storage.getUserBookings(req.params.userId);
+      res.json(bookings);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch bookings" });
+    }
+  });
+
+  app.get("/api/booking/:id", async (req, res) => {
+    try {
+      const booking = await storage.getBooking(req.params.id);
+      if (!booking) {
+        return res.status(404).json({ error: "Booking not found" });
+      }
+      res.json(booking);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch booking" });
+    }
+  });
+
+  app.post("/api/bookings", async (req, res) => {
+    try {
+      const data = insertBookingSchema.parse(req.body);
+      const booking = await storage.createBooking(data);
+      res.status(201).json(booking);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create booking" });
+    }
+  });
+
+  app.patch("/api/booking/:id", async (req, res) => {
+    try {
+      const booking = await storage.updateBooking(req.params.id, req.body);
+      if (!booking) {
+        return res.status(404).json({ error: "Booking not found" });
+      }
+      res.json(booking);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update booking" });
+    }
+  });
+
+  // Availability
+  app.get("/api/availability/:nurseId", async (req, res) => {
+    try {
+      const date = req.query.date ? new Date(req.query.date as string) : new Date();
+      const slots = await storage.getNurseAvailability(req.params.nurseId, date);
+      res.json(slots);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch availability" });
+    }
+  });
+
+  app.post("/api/availability", async (req, res) => {
+    try {
+      const availability = await storage.createAvailability(req.body);
+      res.status(201).json(availability);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create availability" });
+    }
+  });
+
+  app.patch("/api/availability/:id/block", async (req, res) => {
+    try {
+      const { bookingId } = req.body;
+      if (!bookingId) {
+        return res.status(400).json({ error: "bookingId is required" });
+      }
+      const availability = await storage.blockTimeSlot(req.params.id, bookingId);
+      if (!availability) {
+        return res.status(404).json({ error: "Availability slot not found" });
+      }
+      res.json(availability);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to block time slot" });
+    }
+  });
 
   return httpServer;
 }
