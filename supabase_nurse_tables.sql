@@ -41,6 +41,12 @@ CREATE TABLE IF NOT EXISTS nurse_applications (
 -- Create index on status for faster queries
 CREATE INDEX IF NOT EXISTS idx_nurse_applications_status ON nurse_applications(status);
 
+-- Ensure nurses table has proper id column with default
+-- If your nurses table doesn't exist, create it first:
+CREATE TABLE IF NOT EXISTS nurses (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid()
+);
+
 -- Add new columns to nurses table if they don't exist
 ALTER TABLE nurses ADD COLUMN IF NOT EXISTS profile_id UUID REFERENCES profiles(id) ON DELETE CASCADE;
 ALTER TABLE nurses ADD COLUMN IF NOT EXISTS name TEXT;
