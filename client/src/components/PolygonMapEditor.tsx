@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import 'leaflet-draw/dist/leaflet.draw.css';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -46,9 +47,8 @@ function MapController({ geometry, onGeometryChange }: { geometry: any; onGeomet
       setError(null);
 
       try {
-        // Dynamically import leaflet-draw
+        // Dynamically import leaflet-draw JS only (CSS is imported statically)
         await import('leaflet-draw');
-        await import('leaflet-draw/dist/leaflet.draw.css');
 
         if (!mounted) return;
 
