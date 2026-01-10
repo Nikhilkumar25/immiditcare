@@ -125,9 +125,6 @@ export default function MyBookings() {
 }
 
 function BookingCard({ booking, isPast = false }: { booking: Booking, isPast?: boolean }) {
-  const [showRating, setShowRating] = useState(false);
-  const [rating, setRating] = useState(0);
-
   return (
     <Card className="overflow-hidden" data-testid={`booking-${booking.id}`}>
       <div className="p-5">
@@ -179,44 +176,24 @@ function BookingCard({ booking, isPast = false }: { booking: Booking, isPast?: b
             <p className="font-bold text-primary">₹{booking.totalPrice}</p>
           </div>
           
-          {isPast && booking.status === 'completed' && !showRating ? (
+          {isPast && booking.status === 'completed' ? (
             <div className="flex gap-2">
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => setShowRating(true)}
-                data-testid={`button-rate-${booking.id}`}
-              >
-                <Star className="w-4 h-4 mr-1" />
-                Rate Service
-              </Button>
+              <Link href={`/feedback/${booking.id}`}>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  data-testid={`button-rate-${booking.id}`}
+                >
+                  <Star className="w-4 h-4 mr-1" />
+                  Leave Feedback
+                </Button>
+              </Link>
               <Link href="/">
                 <Button size="sm" data-testid={`button-rebook-${booking.id}`}>
                   <RotateCcw className="w-4 h-4 mr-1" />
                   Book Again
                 </Button>
               </Link>
-            </div>
-          ) : isPast && showRating ? (
-            <div className="flex items-center gap-2">
-              {[1, 2, 3, 4, 5].map(star => (
-                <button
-                  key={star}
-                  onClick={() => setRating(star)}
-                  className="p-1"
-                  data-testid={`star-${star}`}
-                >
-                  <Star 
-                    className={cn(
-                      "w-6 h-6 transition-colors",
-                      star <= rating ? "text-amber-400 fill-amber-400" : "text-gray-300"
-                    )} 
-                  />
-                </button>
-              ))}
-              <Button size="sm" className="ml-2" onClick={() => setShowRating(false)}>
-                Submit
-              </Button>
             </div>
           ) : (
             <Button variant="ghost" size="sm" data-testid={`button-details-${booking.id}`}>

@@ -19,6 +19,7 @@ import InstantHelp from "@/pages/InstantHelp";
 import Login from "@/pages/Login";
 import CompleteProfile from "@/pages/CompleteProfile";
 import Profile from "@/pages/Profile";
+import PatientFeedback from "@/pages/PatientFeedback";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -36,6 +37,7 @@ function Router() {
         <Route path="/login" component={Login} />
         <Route path="/complete-profile" component={CompleteProfile} />
         <Route path="/profile" component={Profile} />
+        <Route path="/feedback/:bookingId" component={PatientFeedback} />
         <Route component={NotFound} />
       </Switch>
     </AddressGuard>
