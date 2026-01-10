@@ -6,7 +6,7 @@ import { z } from "zod";
 export const profiles = pgTable("profiles", {
   id: uuid("id").primaryKey(),
   phone: text("phone"),
-  name: text("name"),
+  fullName: text("full_name"),
   email: text("email"),
   age: integer("age"),
   gender: text("gender"),

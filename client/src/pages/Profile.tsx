@@ -26,7 +26,7 @@ export default function Profile() {
 
   useEffect(() => {
     if (profile) {
-      setName(profile.name || '');
+      setName(profile.fullName || '');
       setAge(profile.age?.toString() || '');
       setGender(profile.gender || '');
       setBloodGroup(profile.bloodGroup || '');

@@ -43,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile({
           id: data.id,
           phone: data.phone,
-          name: data.name,
+          fullName: data.full_name,
           email: data.email,
           role: data.role,
           age: data.age,

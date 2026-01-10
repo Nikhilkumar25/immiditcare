@@ -26,7 +26,7 @@ export default function Login() {
 
   useEffect(() => {
     if (user) {
-      if (profile?.name) {
+      if (profile?.fullName) {
         navigate(getRedirectUrl());
       } else {
         navigate('/complete-profile');

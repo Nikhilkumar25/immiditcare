@@ -47,7 +47,7 @@ export async function registerRoutes(
         .upsert({
           id,
           phone: phone || null,
-          name: name || null,
+          full_name: name || null,
           age: age ? parseInt(age) : null,
           gender: gender || null,
           blood_group: bloodGroup || null,
