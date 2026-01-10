@@ -15,6 +15,7 @@ import AdminDashboard from "@/pages/AdminDashboard";
 import InstantHelp from "@/pages/InstantHelp";
 import Login from "@/pages/Login";
 import CompleteProfile from "@/pages/CompleteProfile";
+import SignOut from "@/pages/SignOut";
 import NotFound from "@/pages/not-found";
 import { Loader2 } from "lucide-react";
 
@@ -37,6 +38,11 @@ function AppContent() {
   const { user, profile, loading } = useAuth();
 
   console.log('AppContent render:', { loading, user: !!user, profile: !!profile });
+
+  // Allow signout route regardless of auth state
+  if (window.location.pathname === '/signout') {
+    return <SignOut />;
+  }
 
   if (loading) {
     console.log('Showing loading spinner');
