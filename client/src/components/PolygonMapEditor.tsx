@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, FeatureGroup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import 'leaflet-draw/dist/leaflet.draw.css';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -42,79 +43,92 @@ function DrawController({
 
   useEffect(() => {
     if (!map) return;
+    
+    let mounted = true;
 
-    const initDraw = () => {
-      const globalL = (window as any).L;
-      
-      if (!globalL?.Control?.Draw) {
-        console.log('Leaflet.Draw not loaded yet, retrying...');
-        setTimeout(initDraw, 100);
-        return;
-      }
+    const initDraw = async () => {
+      try {
+        // Dynamic import of leaflet-draw
+        await import('leaflet-draw');
+        
+        if (!mounted) return;
 
-      if (!featureGroupRef.current) {
-        setTimeout(initDraw, 100);
-        return;
-      }
+        // Wait for featureGroup to be ready
+        if (!featureGroupRef.current) {
+          setTimeout(initDraw, 100);
+          return;
+        }
 
-      if (drawControlRef.current) {
-        try {
-          map.removeControl(drawControlRef.current);
-        } catch (e) {}
-      }
+        // Clean up existing control
+        if (drawControlRef.current) {
+          try {
+            map.removeControl(drawControlRef.current);
+          } catch (e) {}
+        }
 
-      const drawControl = new globalL.Control.Draw({
-        position: 'topright',
-        draw: {
-          rectangle: false,
-          circle: false,
-          circlemarker: false,
-          marker: false,
-          polyline: false,
-          polygon: {
-            allowIntersection: false,
-            showArea: true,
-            shapeOptions: {
-              color: '#10b981',
-              fillColor: '#10b981',
-              fillOpacity: 0.2,
-              weight: 2,
+        // Access L.Control.Draw after import
+        const LeafletDraw = (L as any).Control.Draw;
+        if (!LeafletDraw) {
+          console.error('L.Control.Draw not available after import');
+          return;
+        }
+
+        const drawControl = new LeafletDraw({
+          position: 'topright',
+          draw: {
+            rectangle: false, // Causes "type is not defined" error in v1.0.3+
+            circle: false,
+            circlemarker: false,
+            marker: false,
+            polyline: false,
+            polygon: {
+              allowIntersection: false,
+              showArea: true,
+              shapeOptions: {
+                color: '#10b981',
+                fillColor: '#10b981',
+                fillOpacity: 0.2,
+                weight: 2,
+              },
             },
           },
-        },
-        edit: {
-          featureGroup: featureGroupRef.current,
-        },
-      });
+          edit: {
+            featureGroup: featureGroupRef.current,
+          },
+        });
 
-      map.addControl(drawControl);
-      drawControlRef.current = drawControl;
+        map.addControl(drawControl);
+        drawControlRef.current = drawControl;
 
-      map.on('draw:created', (e: any) => {
-        const layer = e.layer;
-        featureGroupRef.current?.addLayer(layer);
-        const geoJSON = layer.toGeoJSON();
-        onGeometryChange(geoJSON.geometry);
-      });
-
-      map.on('draw:edited', (e: any) => {
-        const layers = e.layers;
-        layers.eachLayer((layer: any) => {
+        map.on('draw:created', (e: any) => {
+          const layer = e.layer;
+          featureGroupRef.current?.addLayer(layer);
           const geoJSON = layer.toGeoJSON();
           onGeometryChange(geoJSON.geometry);
         });
-      });
 
-      map.on('draw:deleted', () => {
-        onGeometryChange(null);
-      });
+        map.on('draw:edited', (e: any) => {
+          const layers = e.layers;
+          layers.eachLayer((layer: any) => {
+            const geoJSON = layer.toGeoJSON();
+            onGeometryChange(geoJSON.geometry);
+          });
+        });
 
-      setIsReady(true);
+        map.on('draw:deleted', () => {
+          onGeometryChange(null);
+        });
+
+        setIsReady(true);
+      } catch (err) {
+        console.error('Error loading leaflet-draw:', err);
+      }
     };
 
     initDraw();
 
     return () => {
+      mounted = false;
       if (drawControlRef.current) {
         try {
           map.removeControl(drawControlRef.current);
