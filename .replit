@@ -40,3 +40,8 @@ waitForPort = 5000
 
 [agent]
 mockupState = "MOCKUP"
+
+[userenv]
+
+[userenv.shared]
+SUPABASE_URL = "https://xtpidugboqzastkrwjdb .supabase.co"

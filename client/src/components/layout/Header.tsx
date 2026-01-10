@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Menu, X, MapPin, Bell, User, ChevronDown } from 'lucide-react';
+import { Menu, X, MapPin, Bell, User, ChevronDown, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { savedAddresses } from '@/lib/data';
 import {
@@ -25,10 +25,10 @@ export function Header() {
             <Link href="/" data-testid="link-home">
               <div className="flex items-center gap-2 cursor-pointer">
                 <div className="w-9 h-9 rounded-xl gradient-primary flex items-center justify-center">
-                  <span className="text-white font-bold text-lg">C</span>
+                  <Zap className="w-5 h-5 text-white" />
                 </div>
                 <span className="text-xl font-bold text-gray-900 hidden sm:block">
-                  Care<span className="text-primary">AtHome</span>
+                  immi<span className="text-primary">dit</span>
                 </span>
               </div>
             </Link>
@@ -98,6 +98,12 @@ export function Header() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <Link href="/instant-help">
+              <Button size="sm" className="bg-red-500 hover:bg-red-600 text-white gap-1.5" data-testid="button-instant-help-header">
+                <Zap className="w-4 h-4" />
+                <span className="hidden sm:inline">Instant Help</span>
+              </Button>
+            </Link>
             <Button variant="ghost" size="icon" className="relative" data-testid="button-notifications">
               <Bell className="w-5 h-5" />
               <span className="absolute top-1 right-1 w-2 h-2 bg-accent rounded-full" />

@@ -6,7 +6,6 @@ import {
   TrendingUp,
   MapPin,
   Settings,
-  UserCheck,
   FileText,
   AlertTriangle,
   CheckCircle2,
@@ -17,7 +16,8 @@ import {
   Eye,
   Edit,
   Shield,
-  Clock
+  Clock,
+  Zap
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -103,11 +103,11 @@ export default function AdminDashboard() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
               <div className="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center">
-                <span className="text-white font-bold text-lg">C</span>
+                <Zap className="w-5 h-5 text-white" />
               </div>
               <div>
                 <h1 className="font-bold text-xl text-gray-900">Admin Dashboard</h1>
-                <p className="text-sm text-gray-500">CareAtHome Management</p>
+                <p className="text-sm text-gray-500">immidit Management</p>
               </div>
             </div>
             <div className="flex items-center gap-3">

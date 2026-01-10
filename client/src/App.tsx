@@ -10,6 +10,7 @@ import BookingConfirmed from "@/pages/BookingConfirmed";
 import MyBookings from "@/pages/MyBookings";
 import NurseDashboard from "@/pages/NurseDashboard";
 import AdminDashboard from "@/pages/AdminDashboard";
+import InstantHelp from "@/pages/InstantHelp";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -21,6 +22,7 @@ function Router() {
       <Route path="/bookings" component={MyBookings} />
       <Route path="/nurse" component={NurseDashboard} />
       <Route path="/admin" component={AdminDashboard} />
+      <Route path="/instant-help" component={InstantHelp} />
       <Route component={NotFound} />
     </Switch>
   );

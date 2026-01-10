@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
-import { Check, Calendar, Clock, MapPin, Phone, MessageSquare, Star, Home } from 'lucide-react';
+import { Check, Calendar, Clock, MapPin, Phone, MessageSquare, Star, Home, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useBooking } from '@/lib/booking-context';
 import { nurses } from '@/lib/data';
 import { format } from 'date-fns';
-import confetti from 'canvas-confetti';
 
 export default function BookingConfirmed() {
   const { state, getTotalPrice, reset } = useBooking();
@@ -16,17 +15,19 @@ export default function BookingConfirmed() {
 
   useEffect(() => {
     if (showConfetti) {
-      confetti({
-        particleCount: 100,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ['#14b8a6', '#0d9488', '#f97316', '#fb923c']
+      import('canvas-confetti').then((confetti) => {
+        confetti.default({
+          particleCount: 100,
+          spread: 70,
+          origin: { y: 0.6 },
+          colors: ['#14b8a6', '#0d9488', '#f97316', '#fb923c']
+        });
       });
       setShowConfetti(false);
     }
   }, []);
 
-  const bookingId = `CAH${Date.now().toString().slice(-8)}`;
+  const bookingId = `IMM${Date.now().toString().slice(-8)}`;
 
   return (
     <div className="min-h-screen bg-gray-50">

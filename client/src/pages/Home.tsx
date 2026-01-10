@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Search, Sparkles, ChevronRight, Star, Users } from 'lucide-react';
+import { Search, Sparkles, ChevronRight, Star, Users, Zap, Clock, Shield } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
 import { ServiceCard } from '@/components/ServiceCard';
 import { TrustBadges } from '@/components/TrustBadges';
 import { Header } from '@/components/layout/Header';
@@ -40,57 +41,109 @@ export default function Home() {
           <div className="absolute bottom-10 left-10 w-96 h-96 bg-accent/10 rounded-full blur-3xl" />
         </div>
         
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 md:py-20 relative">
-          <div className="max-w-2xl">
-            <Badge className="bg-primary/10 text-primary border-0 mb-4">
-              <Sparkles className="w-3 h-3 mr-1" />
-              Trusted by 50,000+ families
-            </Badge>
-            
-            <h1 className="text-4xl md:text-5xl font-bold text-gray-900 leading-tight mb-4">
-              Expert Nursing Care,
-              <span className="text-gradient block">Right at Your Doorstep</span>
-            </h1>
-            
-            <p className="text-lg text-gray-600 mb-8">
-              Book certified nurses for health checkups, IV therapy, wound care, vaccinations and more. 
-              Professional care delivered to your home.
-            </p>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 md:py-16 relative">
+          <div className="grid md:grid-cols-2 gap-8 items-center">
+            <div>
+              <Badge className="bg-primary/10 text-primary border-0 mb-4">
+                <Sparkles className="w-3 h-3 mr-1" />
+                Trusted by 50,000+ families
+              </Badge>
+              
+              <h1 className="text-4xl md:text-5xl font-bold text-gray-900 leading-tight mb-4">
+                Expert Nursing Care,
+                <span className="text-gradient block">Delivered Instantly</span>
+              </h1>
+              
+              <p className="text-lg text-gray-600 mb-8">
+                Book certified nurses for health checkups, IV therapy, wound care, vaccinations and more. 
+                Professional care at your doorstep, when you need it.
+              </p>
 
-            <div className="relative max-w-xl">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-              <Input
-                type="search"
-                placeholder="Search for a service..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-12 pr-4 h-14 text-base rounded-2xl border-gray-200 shadow-sm focus:ring-2 focus:ring-primary/20"
-                data-testid="input-search"
-              />
+              <div className="relative max-w-xl">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <Input
+                  type="search"
+                  placeholder="Search for a service..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-12 pr-4 h-14 text-base rounded-2xl border-gray-200 shadow-sm focus:ring-2 focus:ring-primary/20"
+                  data-testid="input-search"
+                />
+              </div>
+
+              <div className="flex items-center gap-6 mt-8 text-sm text-gray-600">
+                <div className="flex items-center gap-2">
+                  <div className="flex -space-x-2">
+                    {[1,2,3].map(i => (
+                      <div key={i} className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-primary/70 border-2 border-white flex items-center justify-center text-white text-xs font-medium">
+                        {['PS', 'AR', 'MK'][i-1]}
+                      </div>
+                    ))}
+                  </div>
+                  <span>500+ nurses</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                  <span className="font-medium">4.8</span>
+                  <span className="text-gray-400">(12k reviews)</span>
+                </div>
+              </div>
             </div>
 
-            <div className="flex items-center gap-6 mt-8 text-sm text-gray-600">
-              <div className="flex items-center gap-2">
-                <div className="flex -space-x-2">
-                  {[1,2,3].map(i => (
-                    <div key={i} className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-primary/70 border-2 border-white flex items-center justify-center text-white text-xs font-medium">
-                      {['PS', 'AR', 'MK'][i-1]}
+            <div className="hidden md:block">
+              <Link href="/instant-help">
+                <Card className="p-6 bg-gradient-to-br from-red-500 to-red-600 text-white cursor-pointer hover:shadow-xl transition-all transform hover:scale-[1.02]" data-testid="card-instant-help">
+                  <div className="flex items-center gap-4 mb-4">
+                    <div className="w-16 h-16 rounded-2xl bg-white/20 flex items-center justify-center">
+                      <Zap className="w-8 h-8 text-white" />
                     </div>
-                  ))}
-                </div>
-                <span>500+ nurses</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                <span className="font-medium">4.8</span>
-                <span className="text-gray-400">(12k reviews)</span>
-              </div>
+                    <div>
+                      <h3 className="text-2xl font-bold">Instant Help</h3>
+                      <p className="text-red-100">Get a nurse in minutes</p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3 mb-4">
+                    <div className="p-3 bg-white/10 rounded-xl text-center">
+                      <Clock className="w-5 h-5 mx-auto mb-1" />
+                      <p className="text-xs">15-20 min</p>
+                    </div>
+                    <div className="p-3 bg-white/10 rounded-xl text-center">
+                      <Shield className="w-5 h-5 mx-auto mb-1" />
+                      <p className="text-xs">Verified</p>
+                    </div>
+                    <div className="p-3 bg-white/10 rounded-xl text-center">
+                      <Star className="w-5 h-5 mx-auto mb-1" />
+                      <p className="text-xs">Top Rated</p>
+                    </div>
+                  </div>
+                  <Button className="w-full bg-white text-red-600 hover:bg-red-50" size="lg">
+                    Request Now <ChevronRight className="w-5 h-5 ml-2" />
+                  </Button>
+                </Card>
+              </Link>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
+      <div className="md:hidden max-w-7xl mx-auto px-4 sm:px-6 -mt-4 mb-6 relative z-10">
+        <Link href="/instant-help">
+          <Card className="p-4 bg-gradient-to-r from-red-500 to-red-600 text-white" data-testid="card-instant-help-mobile">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center">
+                <Zap className="w-6 h-6 text-white" />
+              </div>
+              <div className="flex-1">
+                <h3 className="font-bold text-lg">Instant Help</h3>
+                <p className="text-red-100 text-sm">Get a nurse in 15-20 minutes</p>
+              </div>
+              <ChevronRight className="w-6 h-6" />
+            </div>
+          </Card>
+        </Link>
+      </div>
+
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         <TrustBadges />
       </section>
 
@@ -164,6 +217,15 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
             <div>
+              <div className="flex items-center gap-2 mb-4">
+                <div className="w-8 h-8 rounded-lg gradient-primary flex items-center justify-center">
+                  <Zap className="w-4 h-4 text-white" />
+                </div>
+                <span className="text-white font-bold">immidit</span>
+              </div>
+              <p className="text-sm">Instant nursing care at your doorstep, 24/7.</p>
+            </div>
+            <div>
               <h4 className="text-white font-semibold mb-4">Services</h4>
               <ul className="space-y-2 text-sm">
                 <li>Nurse Home Visit</li>
@@ -190,17 +252,9 @@ export default function Home() {
                 <li>Privacy Policy</li>
               </ul>
             </div>
-            <div>
-              <h4 className="text-white font-semibold mb-4">Download App</h4>
-              <p className="text-sm mb-4">Get the CareAtHome app for faster bookings</p>
-              <div className="flex gap-2">
-                <div className="px-3 py-2 bg-gray-800 rounded-lg text-xs">App Store</div>
-                <div className="px-3 py-2 bg-gray-800 rounded-lg text-xs">Play Store</div>
-              </div>
-            </div>
           </div>
           <div className="border-t border-gray-800 mt-10 pt-8 text-center text-sm">
-            © 2026 CareAtHome. All rights reserved.
+            © 2026 immidit. All rights reserved.
           </div>
         </div>
       </footer>
