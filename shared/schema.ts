@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, integer, boolean, uuid } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, integer, boolean, uuid, decimal } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -57,6 +57,20 @@ export const nurses = pgTable("nurses", {
   reviews: integer("reviews").notNull().default(0),
   verified: boolean("verified").default(false),
   available: boolean("available").default(true),
+  status: text("status").notNull().default("pending"),
+  bio: text("bio"),
+  govtIdNumber: text("govt_id_number"),
+  govtIdUrl: text("govt_id_url"),
+  certificationUrl: text("certification_url"),
+  photoUrl: text("photo_url"),
+  city: text("city"),
+  state: text("state"),
+  pincode: text("pincode"),
+  latitude: text("latitude"),
+  longitude: text("longitude"),
+  rejectionReason: text("rejection_reason"),
+  approvedAt: timestamp("approved_at"),
+  approvedBy: uuid("approved_by").references(() => profiles.id, { onDelete: 'set null' }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -91,12 +105,67 @@ export const availability = pgTable("availability", {
   bookingId: uuid("booking_id").references(() => bookings.id, { onDelete: 'set null' }),
 });
 
+export const nurseAssignments = pgTable("nurse_assignments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  bookingId: uuid("booking_id").notNull().references(() => bookings.id, { onDelete: 'cascade' }),
+  nurseId: uuid("nurse_id").notNull().references(() => nurses.id, { onDelete: 'cascade' }),
+  status: text("status").notNull().default("pending"),
+  assignedAt: timestamp("assigned_at").defaultNow().notNull(),
+  acceptedAt: timestamp("accepted_at"),
+  rejectedAt: timestamp("rejected_at"),
+  rejectionReason: text("rejection_reason"),
+  checkinAt: timestamp("checkin_at"),
+  checkinLatitude: text("checkin_latitude"),
+  checkinLongitude: text("checkin_longitude"),
+  checkoutAt: timestamp("checkout_at"),
+  completedAt: timestamp("completed_at"),
+});
+
+export const vitalRecords = pgTable("vital_records", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  bookingId: uuid("booking_id").notNull().references(() => bookings.id, { onDelete: 'cascade' }),
+  nurseId: uuid("nurse_id").notNull().references(() => nurses.id, { onDelete: 'cascade' }),
+  bloodPressureSystolic: integer("blood_pressure_systolic"),
+  bloodPressureDiastolic: integer("blood_pressure_diastolic"),
+  pulse: integer("pulse"),
+  temperature: text("temperature"),
+  oxygenSaturation: integer("oxygen_saturation"),
+  respirationRate: integer("respiration_rate"),
+  weight: text("weight"),
+  bloodGlucose: integer("blood_glucose"),
+  notes: text("notes"),
+  recordedAt: timestamp("recorded_at").defaultNow().notNull(),
+});
+
+export const careNotes = pgTable("care_notes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  bookingId: uuid("booking_id").notNull().references(() => bookings.id, { onDelete: 'cascade' }),
+  nurseId: uuid("nurse_id").notNull().references(() => nurses.id, { onDelete: 'cascade' }),
+  noteText: text("note_text").notNull(),
+  attachments: text("attachments").array().default(sql`ARRAY[]::text[]`),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const patientFeedback = pgTable("patient_feedback", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  bookingId: uuid("booking_id").notNull().references(() => bookings.id, { onDelete: 'cascade' }),
+  patientId: uuid("patient_id").notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  nurseId: uuid("nurse_id").notNull().references(() => nurses.id, { onDelete: 'cascade' }),
+  rating: integer("rating").notNull(),
+  comment: text("comment"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export const insertProfileSchema = createInsertSchema(profiles).omit({ createdAt: true });
 export const insertServiceableAreaSchema = createInsertSchema(serviceableAreas).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertAddressSchema = createInsertSchema(addresses).omit({ id: true, createdAt: true });
 export const insertNurseSchema = createInsertSchema(nurses).omit({ id: true, createdAt: true });
 export const insertBookingSchema = createInsertSchema(bookings).omit({ id: true, createdAt: true });
 export const insertAvailabilitySchema = createInsertSchema(availability).omit({ id: true });
+export const insertNurseAssignmentSchema = createInsertSchema(nurseAssignments).omit({ id: true, assignedAt: true });
+export const insertVitalRecordSchema = createInsertSchema(vitalRecords).omit({ id: true, recordedAt: true });
+export const insertCareNoteSchema = createInsertSchema(careNotes).omit({ id: true, createdAt: true });
+export const insertPatientFeedbackSchema = createInsertSchema(patientFeedback).omit({ id: true, createdAt: true });
 
 export type Profile = typeof profiles.$inferSelect;
 export type InsertProfile = z.infer<typeof insertProfileSchema>;
@@ -115,3 +184,15 @@ export type InsertBooking = z.infer<typeof insertBookingSchema>;
 
 export type Availability = typeof availability.$inferSelect;
 export type InsertAvailability = z.infer<typeof insertAvailabilitySchema>;
+
+export type NurseAssignment = typeof nurseAssignments.$inferSelect;
+export type InsertNurseAssignment = z.infer<typeof insertNurseAssignmentSchema>;
+
+export type VitalRecord = typeof vitalRecords.$inferSelect;
+export type InsertVitalRecord = z.infer<typeof insertVitalRecordSchema>;
+
+export type CareNote = typeof careNotes.$inferSelect;
+export type InsertCareNote = z.infer<typeof insertCareNoteSchema>;
+
+export type PatientFeedback = typeof patientFeedback.$inferSelect;
+export type InsertPatientFeedback = z.infer<typeof insertPatientFeedbackSchema>;

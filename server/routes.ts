@@ -612,5 +612,352 @@ export async function registerRoutes(
     }
   });
 
+  // =====================
+  // NURSE API ENDPOINTS
+  // =====================
+
+  // Get nurse by profile ID
+  app.get("/api/nurse/profile/:profileId", async (req, res) => {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('nurses')
+        .select('*')
+        .eq('profile_id', req.params.profileId)
+        .single();
+
+      if (error) {
+        if (error.code === 'PGRST116') {
+          return res.status(404).json({ error: "Nurse profile not found" });
+        }
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json(data);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch nurse profile" });
+    }
+  });
+
+  // Get assignments for a nurse
+  app.get("/api/nurse/:nurseId/assignments", async (req, res) => {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('nurse_assignments')
+        .select(`
+          *,
+          booking:bookings(
+            *,
+            user:profiles(*),
+            address:addresses(*)
+          )
+        `)
+        .eq('nurse_id', req.params.nurseId)
+        .order('assigned_at', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching assignments:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json(data || []);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch assignments" });
+    }
+  });
+
+  // Update assignment status (accept/reject/checkin/checkout)
+  app.patch("/api/nurse/assignment/:id", async (req, res) => {
+    try {
+      const { status, rejectionReason, checkinLatitude, checkinLongitude } = req.body;
+      const updateData: Record<string, any> = { status };
+
+      if (status === 'accepted') {
+        updateData.accepted_at = new Date().toISOString();
+      } else if (status === 'rejected') {
+        updateData.rejected_at = new Date().toISOString();
+        updateData.rejection_reason = rejectionReason;
+      } else if (status === 'checked_in') {
+        updateData.checkin_at = new Date().toISOString();
+        updateData.checkin_latitude = checkinLatitude;
+        updateData.checkin_longitude = checkinLongitude;
+      } else if (status === 'completed') {
+        updateData.checkout_at = new Date().toISOString();
+        updateData.completed_at = new Date().toISOString();
+      }
+
+      const { data, error } = await supabaseAdmin
+        .from('nurse_assignments')
+        .update(updateData)
+        .eq('id', req.params.id)
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error updating assignment:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      // Also update booking status if needed
+      if (status === 'accepted' || status === 'checked_in' || status === 'completed') {
+        const bookingStatus = status === 'completed' ? 'completed' : status === 'checked_in' ? 'in_progress' : 'confirmed';
+        await supabaseAdmin
+          .from('bookings')
+          .update({ status: bookingStatus })
+          .eq('id', data.booking_id);
+      }
+
+      res.json(data);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update assignment" });
+    }
+  });
+
+  // Create vital record
+  app.post("/api/vitals", async (req, res) => {
+    try {
+      const {
+        bookingId,
+        nurseId,
+        bloodPressureSystolic,
+        bloodPressureDiastolic,
+        pulse,
+        temperature,
+        oxygenSaturation,
+        respirationRate,
+        weight,
+        bloodGlucose,
+        notes
+      } = req.body;
+
+      const { data, error } = await supabaseAdmin
+        .from('vital_records')
+        .insert({
+          booking_id: bookingId,
+          nurse_id: nurseId,
+          blood_pressure_systolic: bloodPressureSystolic,
+          blood_pressure_diastolic: bloodPressureDiastolic,
+          pulse,
+          temperature,
+          oxygen_saturation: oxygenSaturation,
+          respiration_rate: respirationRate,
+          weight,
+          blood_glucose: bloodGlucose,
+          notes
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error creating vital record:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.status(201).json(data);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create vital record" });
+    }
+  });
+
+  // Get vitals for a booking
+  app.get("/api/vitals/:bookingId", async (req, res) => {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('vital_records')
+        .select('*')
+        .eq('booking_id', req.params.bookingId)
+        .order('recorded_at', { ascending: false });
+
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json(data || []);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch vitals" });
+    }
+  });
+
+  // Create care note
+  app.post("/api/care-notes", async (req, res) => {
+    try {
+      const { bookingId, nurseId, noteText, attachments } = req.body;
+
+      const { data, error } = await supabaseAdmin
+        .from('care_notes')
+        .insert({
+          booking_id: bookingId,
+          nurse_id: nurseId,
+          note_text: noteText,
+          attachments: attachments || []
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error creating care note:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.status(201).json(data);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create care note" });
+    }
+  });
+
+  // Get care notes for a booking
+  app.get("/api/care-notes/:bookingId", async (req, res) => {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('care_notes')
+        .select('*')
+        .eq('booking_id', req.params.bookingId)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json(data || []);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch care notes" });
+    }
+  });
+
+  // Submit patient feedback
+  app.post("/api/feedback", async (req, res) => {
+    try {
+      const { bookingId, patientId, nurseId, rating, comment } = req.body;
+
+      const { data, error } = await supabaseAdmin
+        .from('patient_feedback')
+        .insert({
+          booking_id: bookingId,
+          patient_id: patientId,
+          nurse_id: nurseId,
+          rating,
+          comment
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error creating feedback:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      // Update nurse rating (simplified avg calculation)
+      const { data: allFeedback } = await supabaseAdmin
+        .from('patient_feedback')
+        .select('rating')
+        .eq('nurse_id', nurseId);
+
+      if (allFeedback && allFeedback.length > 0) {
+        const avgRating = allFeedback.reduce((sum, f) => sum + f.rating, 0) / allFeedback.length;
+        await supabaseAdmin
+          .from('nurses')
+          .update({ rating: avgRating.toFixed(1), reviews: allFeedback.length })
+          .eq('id', nurseId);
+      }
+
+      res.status(201).json(data);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to submit feedback" });
+    }
+  });
+
+  // Admin: Get pending nurse applications
+  app.get("/api/admin/nurse-applications", async (req, res) => {
+    try {
+      const status = req.query.status as string || 'pending';
+      
+      const { data, error } = await supabaseAdmin
+        .from('nurses')
+        .select('*')
+        .eq('status', status)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json(data || []);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch applications" });
+    }
+  });
+
+  // Admin: Approve/reject nurse application
+  app.patch("/api/admin/nurse/:id/status", async (req, res) => {
+    try {
+      const { status, rejectionReason, approvedBy } = req.body;
+      const updateData: Record<string, any> = { status };
+
+      if (status === 'approved') {
+        updateData.verified = true;
+        updateData.available = true;
+        updateData.approved_at = new Date().toISOString();
+        updateData.approved_by = approvedBy;
+      } else if (status === 'rejected') {
+        updateData.rejection_reason = rejectionReason;
+      }
+
+      const { data, error } = await supabaseAdmin
+        .from('nurses')
+        .update(updateData)
+        .eq('id', req.params.id)
+        .select()
+        .single();
+
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
+
+      // Update profile role to nurse if approved
+      if (status === 'approved' && data.profile_id) {
+        await supabaseAdmin
+          .from('profiles')
+          .update({ role: 'nurse' })
+          .eq('id', data.profile_id);
+      }
+
+      res.json(data);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update nurse status" });
+    }
+  });
+
+  // Admin: Assign nurse to booking
+  app.post("/api/admin/assign-nurse", async (req, res) => {
+    try {
+      const { bookingId, nurseId } = req.body;
+
+      // Create assignment
+      const { data, error } = await supabaseAdmin
+        .from('nurse_assignments')
+        .insert({
+          booking_id: bookingId,
+          nurse_id: nurseId,
+          status: 'pending'
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error creating assignment:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      // Update booking with nurse
+      await supabaseAdmin
+        .from('bookings')
+        .update({ nurse_id: nurseId, status: 'assigned' })
+        .eq('id', bookingId);
+
+      res.status(201).json(data);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to assign nurse" });
+    }
+  });
+
   return httpServer;
 }

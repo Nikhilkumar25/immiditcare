@@ -13,6 +13,7 @@ import BookService from "@/pages/BookService";
 import BookingConfirmed from "@/pages/BookingConfirmed";
 import MyBookings from "@/pages/MyBookings";
 import NurseDashboard from "@/pages/NurseDashboard";
+import NurseApply from "@/pages/NurseApply";
 import AdminDashboard from "@/pages/AdminDashboard";
 import InstantHelp from "@/pages/InstantHelp";
 import Login from "@/pages/Login";
@@ -29,6 +30,7 @@ function Router() {
         <Route path="/booking-confirmed" component={BookingConfirmed} />
         <Route path="/bookings" component={MyBookings} />
         <Route path="/nurse" component={NurseDashboard} />
+        <Route path="/nurse/apply" component={NurseApply} />
         <Route path="/admin" component={AdminDashboard} />
         <Route path="/instant-help" component={InstantHelp} />
         <Route path="/login" component={Login} />

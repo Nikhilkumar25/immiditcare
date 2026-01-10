@@ -138,6 +138,38 @@ export default function AdminDashboard() {
     enabled: profile?.role === 'admin',
   });
 
+  // Nurse applications query
+  const { data: pendingApplications = [], isLoading: applicationsLoading, refetch: refetchApplications } = useQuery({
+    queryKey: ['admin-nurse-applications'],
+    queryFn: async () => {
+      const res = await fetch('/api/admin/nurse-applications?status=pending');
+      if (!res.ok) throw new Error('Failed to fetch applications');
+      return res.json();
+    },
+    enabled: profile?.role === 'admin',
+  });
+
+  // Nurse status update mutation
+  const updateNurseStatusMutation = useMutation({
+    mutationFn: async ({ id, status, rejectionReason }: { id: string; status: string; rejectionReason?: string }) => {
+      const res = await fetch(`/api/admin/nurse/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, rejectionReason, approvedBy: user?.id }),
+      });
+      if (!res.ok) throw new Error('Failed to update nurse status');
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-nurses'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-nurse-applications'] });
+      toast({ title: 'Success', description: 'Nurse status updated' });
+    },
+    onError: (error: any) => {
+      toast({ title: 'Error', description: error.message || 'Failed to update status', variant: 'destructive' });
+    },
+  });
+
   // Service Areas mutations
   const createAreaMutation = useMutation({
     mutationFn: (data: { name: string; geometry: any; city?: string }) => 
@@ -400,59 +432,148 @@ export default function AdminDashboard() {
           </TabsContent>
 
           <TabsContent value="nurses">
-            {nursesLoading ? (
-              <div className="flex justify-center py-20">
-                <Loader2 className="w-8 h-8 animate-spin text-primary" />
-              </div>
-            ) : (
-              <Card className="p-5">
-                <div className="flex items-center justify-between mb-6">
-                  <h3 className="font-semibold text-gray-900">All Nurses ({allNurses.length})</h3>
-                </div>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Phone</TableHead>
-                      <TableHead>Experience</TableHead>
-                      <TableHead>Specializations</TableHead>
-                      <TableHead>Rating</TableHead>
-                      <TableHead>Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {allNurses.map(nurse => (
-                      <TableRow key={nurse.id}>
-                        <TableCell className="font-medium">{nurse.fullName || nurse.name || 'N/A'}</TableCell>
-                        <TableCell>{nurse.phone || 'N/A'}</TableCell>
-                        <TableCell>{nurse.experienceYears ? `${nurse.experienceYears} years` : 'N/A'}</TableCell>
-                        <TableCell>
-                          <div className="flex flex-wrap gap-1">
-                            {(nurse.specialization || []).slice(0, 2).map((spec: string, i: number) => (
-                              <Badge key={i} variant="outline" className="text-xs">{spec}</Badge>
-                            ))}
-                            {(nurse.specialization || []).length > 2 && (
-                              <Badge variant="outline" className="text-xs">+{(nurse.specialization || []).length - 2}</Badge>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1">
-                            <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
-                            <span>{nurse.rating}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge className={nurse.available ? 'bg-green-100 text-green-700 border-0' : 'bg-gray-100 text-gray-600 border-0'}>
-                            {nurse.available ? 'Available' : 'Unavailable'}
-                          </Badge>
-                        </TableCell>
+            <div className="space-y-6">
+              {/* Pending Applications Section */}
+              {applicationsLoading ? (
+                <Card className="p-5">
+                  <div className="flex justify-center py-8">
+                    <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                  </div>
+                </Card>
+              ) : pendingApplications.length > 0 && (
+                <Card className="p-5 border-amber-200 bg-amber-50/30">
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-5 h-5 text-amber-600" />
+                      <h3 className="font-semibold text-gray-900">Pending Applications ({pendingApplications.length})</h3>
+                    </div>
+                  </div>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Phone</TableHead>
+                        <TableHead>Email</TableHead>
+                        <TableHead>Experience</TableHead>
+                        <TableHead>Specializations</TableHead>
+                        <TableHead>Applied</TableHead>
+                        <TableHead>Actions</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </Card>
-            )}
+                    </TableHeader>
+                    <TableBody>
+                      {pendingApplications.map((nurse: any) => (
+                        <TableRow key={nurse.id}>
+                          <TableCell className="font-medium">{nurse.name}</TableCell>
+                          <TableCell>{nurse.phone}</TableCell>
+                          <TableCell>{nurse.email}</TableCell>
+                          <TableCell>{nurse.experience}</TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap gap-1">
+                              {(nurse.specializations || []).slice(0, 2).map((spec: string, i: number) => (
+                                <Badge key={i} variant="outline" className="text-xs">{spec}</Badge>
+                              ))}
+                              {(nurse.specializations || []).length > 2 && (
+                                <Badge variant="outline" className="text-xs">+{nurse.specializations.length - 2}</Badge>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-gray-500 text-sm">
+                            {nurse.created_at ? format(new Date(nurse.created_at), 'MMM d, yyyy') : 'N/A'}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="text-green-600 hover:text-green-700 hover:bg-green-50"
+                                onClick={() => updateNurseStatusMutation.mutate({ id: nurse.id, status: 'approved' })}
+                                disabled={updateNurseStatusMutation.isPending}
+                                data-testid={`button-approve-${nurse.id}`}
+                              >
+                                <CheckCircle2 className="w-4 h-4 mr-1" />
+                                Approve
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                onClick={() => updateNurseStatusMutation.mutate({ id: nurse.id, status: 'rejected', rejectionReason: 'Application rejected by admin' })}
+                                disabled={updateNurseStatusMutation.isPending}
+                                data-testid={`button-reject-${nurse.id}`}
+                              >
+                                <XCircle className="w-4 h-4 mr-1" />
+                                Reject
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </Card>
+              )}
+
+              {/* All Nurses Section */}
+              {nursesLoading ? (
+                <div className="flex justify-center py-20">
+                  <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                </div>
+              ) : (
+                <Card className="p-5">
+                  <div className="flex items-center justify-between mb-6">
+                    <h3 className="font-semibold text-gray-900">Approved Nurses ({allNurses.filter((n: any) => n.status === 'approved' || n.verified).length})</h3>
+                  </div>
+                  {allNurses.filter((n: any) => n.status === 'approved' || n.verified).length === 0 ? (
+                    <div className="text-center py-12 text-gray-500">
+                      No approved nurses yet
+                    </div>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Name</TableHead>
+                          <TableHead>Phone</TableHead>
+                          <TableHead>Experience</TableHead>
+                          <TableHead>Specializations</TableHead>
+                          <TableHead>Rating</TableHead>
+                          <TableHead>Status</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {allNurses.filter((n: any) => n.status === 'approved' || n.verified).map((nurse: any) => (
+                          <TableRow key={nurse.id}>
+                            <TableCell className="font-medium">{nurse.fullName || nurse.name || 'N/A'}</TableCell>
+                            <TableCell>{nurse.phone || 'N/A'}</TableCell>
+                            <TableCell>{nurse.experience || nurse.experienceYears || 'N/A'}</TableCell>
+                            <TableCell>
+                              <div className="flex flex-wrap gap-1">
+                                {(nurse.specializations || nurse.specialization || []).slice(0, 2).map((spec: string, i: number) => (
+                                  <Badge key={i} variant="outline" className="text-xs">{spec}</Badge>
+                                ))}
+                                {((nurse.specializations || nurse.specialization || []).length > 2) && (
+                                  <Badge variant="outline" className="text-xs">+{(nurse.specializations || nurse.specialization || []).length - 2}</Badge>
+                                )}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-1">
+                                <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
+                                <span>{nurse.rating || '4.5'}</span>
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge className={nurse.available ? 'bg-green-100 text-green-700 border-0' : 'bg-gray-100 text-gray-600 border-0'}>
+                                {nurse.available ? 'Available' : 'Unavailable'}
+                              </Badge>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </Card>
+              )}
+            </div>
           </TabsContent>
 
           <TabsContent value="services">
