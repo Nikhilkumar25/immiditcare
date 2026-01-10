@@ -1,24 +1,13 @@
-import { useState, useEffect, useRef } from 'react';
-import { MapContainer, TileLayer, FeatureGroup, useMap } from 'react-leaflet';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { MapContainer, TileLayer, Polygon, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import 'leaflet-draw/dist/leaflet.draw.css';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Loader2, Save, X } from 'lucide-react';
+import { Loader2, Save, X, Pencil, Trash2, Check } from 'lucide-react';
 import type { ServiceableArea } from '@shared/schema';
-
-import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
-import markerIcon from 'leaflet/dist/images/marker-icon.png';
-import markerShadow from 'leaflet/dist/images/marker-shadow.png';
-
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: markerIcon2x,
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
-});
 
 interface PolygonMapEditorProps {
   open: boolean;
@@ -28,168 +17,82 @@ interface PolygonMapEditorProps {
   mode: 'create' | 'edit';
 }
 
-function DrawController({ 
-  geometry, 
-  onGeometryChange,
-  featureGroupRef 
+function PolygonDrawer({ 
+  points,
+  setPoints,
+  isDrawing,
+  setIsDrawing,
+  existingGeometry,
 }: { 
-  geometry: any; 
-  onGeometryChange: (geo: any) => void;
-  featureGroupRef: React.RefObject<L.FeatureGroup | null>;
+  points: L.LatLng[];
+  setPoints: (pts: L.LatLng[]) => void;
+  isDrawing: boolean;
+  setIsDrawing: (val: boolean) => void;
+  existingGeometry: any;
 }) {
   const map = useMap();
-  const drawControlRef = useRef<any>(null);
-  const [isReady, setIsReady] = useState(false);
+
+  useMapEvents({
+    click(e) {
+      if (isDrawing) {
+        setPoints([...points, e.latlng]);
+      }
+    },
+  });
 
   useEffect(() => {
-    if (!map) return;
-    
-    let mounted = true;
-
-    const initDraw = async () => {
+    if (existingGeometry && points.length === 0) {
       try {
-        // Dynamic import of leaflet-draw
-        await import('leaflet-draw');
-        
-        if (!mounted) return;
-
-        // Wait for featureGroup to be ready
-        if (!featureGroupRef.current) {
-          setTimeout(initDraw, 100);
-          return;
+        const geo = typeof existingGeometry === 'string' ? JSON.parse(existingGeometry) : existingGeometry;
+        if (geo.coordinates && geo.coordinates[0]) {
+          const coords = geo.coordinates[0].map((coord: number[]) => 
+            L.latLng(coord[1], coord[0])
+          );
+          if (coords.length > 0) {
+            coords.pop();
+            setPoints(coords);
+            const bounds = L.latLngBounds(coords);
+            if (bounds.isValid()) {
+              map.fitBounds(bounds, { padding: [50, 50] });
+            }
+          }
         }
-
-        // Clean up existing control
-        if (drawControlRef.current) {
-          try {
-            map.removeControl(drawControlRef.current);
-          } catch (e) {}
-        }
-
-        // Access L.Control.Draw after import
-        const LeafletDraw = (L as any).Control.Draw;
-        if (!LeafletDraw) {
-          console.error('L.Control.Draw not available after import');
-          return;
-        }
-
-        const drawControl = new LeafletDraw({
-          position: 'topright',
-          draw: {
-            rectangle: false, // Causes "type is not defined" error in v1.0.3+
-            circle: false,
-            circlemarker: false,
-            marker: false,
-            polyline: false,
-            polygon: {
-              allowIntersection: false,
-              showArea: true,
-              shapeOptions: {
-                color: '#10b981',
-                fillColor: '#10b981',
-                fillOpacity: 0.2,
-                weight: 2,
-              },
-            },
-          },
-          edit: {
-            featureGroup: featureGroupRef.current,
-          },
-        });
-
-        map.addControl(drawControl);
-        drawControlRef.current = drawControl;
-
-        map.on('draw:created', (e: any) => {
-          const layer = e.layer;
-          featureGroupRef.current?.addLayer(layer);
-          const geoJSON = layer.toGeoJSON();
-          onGeometryChange(geoJSON.geometry);
-        });
-
-        map.on('draw:edited', (e: any) => {
-          const layers = e.layers;
-          layers.eachLayer((layer: any) => {
-            const geoJSON = layer.toGeoJSON();
-            onGeometryChange(geoJSON.geometry);
-          });
-        });
-
-        map.on('draw:deleted', () => {
-          onGeometryChange(null);
-        });
-
-        setIsReady(true);
-      } catch (err) {
-        console.error('Error loading leaflet-draw:', err);
+      } catch (e) {
+        console.error('Error parsing geometry:', e);
       }
-    };
-
-    initDraw();
-
-    return () => {
-      mounted = false;
-      if (drawControlRef.current) {
-        try {
-          map.removeControl(drawControlRef.current);
-        } catch (e) {}
-      }
-      map.off('draw:created');
-      map.off('draw:edited');
-      map.off('draw:deleted');
-    };
-  }, [map, featureGroupRef, onGeometryChange]);
-
-  useEffect(() => {
-    if (!isReady || !featureGroupRef.current || !geometry) return;
-
-    featureGroupRef.current.clearLayers();
-
-    try {
-      const geoData = typeof geometry === 'string' ? JSON.parse(geometry) : geometry;
-      const layer = L.geoJSON(geoData, {
-        style: {
-          color: '#10b981',
-          fillColor: '#10b981',
-          fillOpacity: 0.2,
-          weight: 2,
-        },
-      });
-      layer.eachLayer((l) => {
-        featureGroupRef.current?.addLayer(l);
-      });
-
-      const bounds = layer.getBounds();
-      if (bounds.isValid()) {
-        map.fitBounds(bounds, { padding: [50, 50] });
-      }
-    } catch (e) {
-      console.error('Error loading geometry:', e);
     }
-  }, [geometry, isReady, map, featureGroupRef]);
+  }, [existingGeometry, map, points.length, setPoints]);
 
   return null;
 }
 
+function convertToGeoJSON(points: L.LatLng[]): any {
+  if (points.length < 3) return null;
+  
+  const coordinates = points.map(p => [p.lng, p.lat]);
+  coordinates.push([points[0].lng, points[0].lat]);
+  
+  return {
+    type: 'Polygon',
+    coordinates: [coordinates],
+  };
+}
+
 export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: PolygonMapEditorProps) {
   const [name, setName] = useState('');
-  const [geometry, setGeometry] = useState<any>(null);
+  const [points, setPoints] = useState<L.LatLng[]>([]);
+  const [isDrawing, setIsDrawing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const featureGroupRef = useRef<L.FeatureGroup | null>(null);
 
   useEffect(() => {
     if (area && mode === 'edit') {
       setName(area.name);
-      try {
-        const geo = area.geometry ? (typeof area.geometry === 'string' ? JSON.parse(area.geometry) : area.geometry) : null;
-        setGeometry(geo);
-      } catch {
-        setGeometry(null);
-      }
+      setPoints([]);
     } else {
       setName('');
-      setGeometry(null);
+      setPoints([]);
     }
+    setIsDrawing(false);
   }, [area, mode, open]);
 
   const handleSave = async () => {
@@ -198,8 +101,9 @@ export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: 
       return;
     }
 
+    const geometry = convertToGeoJSON(points);
     if (!geometry) {
-      alert('Please draw a polygon on the map');
+      alert('Please draw a polygon with at least 3 points');
       return;
     }
 
@@ -214,6 +118,21 @@ export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: 
       setSaving(false);
     }
   };
+
+  const handleClearPolygon = () => {
+    setPoints([]);
+  };
+
+  const handleStartDrawing = () => {
+    setIsDrawing(true);
+    setPoints([]);
+  };
+
+  const handleFinishDrawing = () => {
+    setIsDrawing(false);
+  };
+
+  const existingGeometry = mode === 'edit' && area?.geometry ? area.geometry : null;
 
   if (!open) return null;
 
@@ -238,31 +157,98 @@ export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: 
             />
           </div>
 
+          <div className="flex gap-2 items-center">
+            {!isDrawing ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleStartDrawing}
+                data-testid="button-start-drawing"
+              >
+                <Pencil className="w-4 h-4 mr-2" />
+                Draw Polygon
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={handleFinishDrawing}
+                disabled={points.length < 3}
+                data-testid="button-finish-drawing"
+              >
+                <Check className="w-4 h-4 mr-2" />
+                Finish Drawing ({points.length} points)
+              </Button>
+            )}
+            {points.length > 0 && (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={handleClearPolygon}
+                data-testid="button-clear-polygon"
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Clear
+              </Button>
+            )}
+            {isDrawing && (
+              <span className="text-sm text-blue-600 font-medium">
+                Click on map to add points. Need at least 3 points.
+              </span>
+            )}
+          </div>
+
           <div className="flex-1 rounded-lg overflow-hidden border border-gray-200 relative" style={{ minHeight: '400px' }}>
             <MapContainer
               center={[20.5937, 78.9629]}
               zoom={5}
-              style={{ height: '100%', width: '100%' }}
+              style={{ height: '100%', width: '100%', cursor: isDrawing ? 'crosshair' : 'grab' }}
               scrollWheelZoom={true}
             >
               <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
-              <FeatureGroup ref={featureGroupRef}>
-                <DrawController 
-                  geometry={mode === 'edit' ? geometry : null} 
-                  onGeometryChange={setGeometry}
-                  featureGroupRef={featureGroupRef}
+              <PolygonDrawer 
+                points={points}
+                setPoints={setPoints}
+                isDrawing={isDrawing}
+                setIsDrawing={setIsDrawing}
+                existingGeometry={existingGeometry}
+              />
+              {points.length >= 3 && (
+                <Polygon
+                  positions={points}
+                  pathOptions={{
+                    color: '#10b981',
+                    fillColor: '#10b981',
+                    fillOpacity: 0.2,
+                    weight: 2,
+                  }}
                 />
-              </FeatureGroup>
+              )}
+              {points.length > 0 && points.length < 3 && (
+                <Polygon
+                  positions={points}
+                  pathOptions={{
+                    color: '#f59e0b',
+                    fillColor: '#f59e0b',
+                    fillOpacity: 0.1,
+                    weight: 2,
+                    dashArray: '5, 5',
+                  }}
+                />
+              )}
             </MapContainer>
           </div>
 
           <div className="text-sm text-gray-500">
             <p>
-              <strong>Instructions:</strong> Use the polygon tool on the right to draw the serviceable area boundary.
-              Click to add points, double-click to finish. You can edit or delete the polygon after drawing.
+              <strong>Instructions:</strong> Click "Draw Polygon" then click on the map to add points. 
+              Add at least 3 points to create a valid polygon. Click "Finish Drawing" when done.
             </p>
           </div>
         </div>
@@ -279,7 +265,7 @@ export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: 
           </Button>
           <Button
             onClick={handleSave}
-            disabled={saving || !name.trim() || !geometry}
+            disabled={saving || !name.trim() || points.length < 3}
             data-testid="button-save-area"
           >
             {saving ? (
