@@ -427,5 +427,156 @@ export async function registerRoutes(
     }
   });
 
+  // Serviceable Areas - Admin only
+  app.get("/api/admin/serviceable-areas", async (req, res) => {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('serviceable_areas')
+        .select('id, name, active, version, created_by, created_at, updated_at')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching serviceable areas:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      // Fetch GeoJSON for each area
+      const areasWithGeometry = await Promise.all(
+        (data || []).map(async (area) => {
+          const { data: geoData } = await supabaseAdmin.rpc('get_area_geojson', { area_id: area.id });
+          return { ...area, geometry: geoData };
+        })
+      );
+
+      res.json(areasWithGeometry);
+    } catch (error) {
+      console.error('Failed to fetch serviceable areas:', error);
+      res.status(500).json({ error: 'Failed to fetch serviceable areas' });
+    }
+  });
+
+  app.post("/api/admin/serviceable-areas", async (req, res) => {
+    try {
+      const { name, geometry, active, createdBy } = req.body;
+      
+      if (!name || !geometry) {
+        return res.status(400).json({ error: 'name and geometry are required' });
+      }
+
+      // Insert using raw SQL to handle PostGIS geometry
+      const { data, error } = await supabaseAdmin.rpc('create_serviceable_area', {
+        p_name: name,
+        p_geometry: JSON.stringify(geometry),
+        p_active: active ?? true,
+        p_created_by: createdBy || null,
+      });
+
+      if (error) {
+        console.error('Error creating serviceable area:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.status(201).json(data);
+    } catch (error) {
+      console.error('Failed to create serviceable area:', error);
+      res.status(500).json({ error: 'Failed to create serviceable area' });
+    }
+  });
+
+  app.put("/api/admin/serviceable-areas/:id", async (req, res) => {
+    try {
+      const { name, geometry, active } = req.body;
+      const updateData: Record<string, any> = { updated_at: new Date().toISOString() };
+
+      if (name !== undefined) updateData.name = name;
+      if (active !== undefined) updateData.active = active;
+
+      // If geometry is being updated, use RPC function
+      if (geometry) {
+        const { data, error } = await supabaseAdmin.rpc('update_serviceable_area_geometry', {
+          p_area_id: req.params.id,
+          p_geometry: JSON.stringify(geometry),
+          p_name: name,
+          p_active: active,
+        });
+
+        if (error) {
+          console.error('Error updating serviceable area geometry:', error);
+          return res.status(500).json({ error: error.message });
+        }
+
+        res.json(data);
+      } else {
+        // Simple update without geometry change
+        const { data, error } = await supabaseAdmin
+          .from('serviceable_areas')
+          .update(updateData)
+          .eq('id', req.params.id)
+          .select()
+          .single();
+
+        if (error) {
+          console.error('Error updating serviceable area:', error);
+          return res.status(500).json({ error: error.message });
+        }
+
+        res.json(data);
+      }
+    } catch (error) {
+      console.error('Failed to update serviceable area:', error);
+      res.status(500).json({ error: 'Failed to update serviceable area' });
+    }
+  });
+
+  app.delete("/api/admin/serviceable-areas/:id", async (req, res) => {
+    try {
+      const { error } = await supabaseAdmin
+        .from('serviceable_areas')
+        .delete()
+        .eq('id', req.params.id);
+
+      if (error) {
+        console.error('Error deleting serviceable area:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Failed to delete serviceable area:', error);
+      res.status(500).json({ error: 'Failed to delete serviceable area' });
+    }
+  });
+
+  // Check if a point is serviceable
+  app.post("/api/check-serviceability", async (req, res) => {
+    try {
+      const { latitude, longitude } = req.body;
+
+      if (!latitude || !longitude) {
+        return res.status(400).json({ error: 'latitude and longitude are required' });
+      }
+
+      const { data, error } = await supabaseAdmin.rpc('check_point_serviceability', {
+        p_lat: parseFloat(latitude),
+        p_lng: parseFloat(longitude),
+      });
+
+      if (error) {
+        console.error('Error checking serviceability:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      // Return first matching area or null
+      const result = data && data.length > 0 ? data[0] : null;
+      res.json({
+        isServiceable: !!result,
+        area: result ? { id: result.area_id, name: result.area_name } : null,
+      });
+    } catch (error) {
+      console.error('Failed to check serviceability:', error);
+      res.status(500).json({ error: 'Failed to check serviceability' });
+    }
+  });
+
   return httpServer;
 }

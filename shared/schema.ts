@@ -15,6 +15,17 @@ export const profiles = pgTable("profiles", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const serviceableAreas = pgTable("serviceable_areas", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  active: boolean("active").default(true).notNull(),
+  geometry: text("geometry").notNull(), // GeoJSON polygon - actual PostGIS geometry in Supabase
+  version: integer("version").default(1).notNull(),
+  createdBy: uuid("created_by").references(() => profiles.id, { onDelete: 'set null' }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export const addresses = pgTable("addresses", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull().references(() => profiles.id, { onDelete: 'cascade' }),
@@ -29,6 +40,8 @@ export const addresses = pgTable("addresses", {
   latitude: text("latitude"),
   longitude: text("longitude"),
   isDefault: boolean("is_default").default(false),
+  isServiceable: boolean("is_serviceable").default(false),
+  serviceableAreaId: uuid("serviceable_area_id").references(() => serviceableAreas.id, { onDelete: 'set null' }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -79,6 +92,7 @@ export const availability = pgTable("availability", {
 });
 
 export const insertProfileSchema = createInsertSchema(profiles).omit({ createdAt: true });
+export const insertServiceableAreaSchema = createInsertSchema(serviceableAreas).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertAddressSchema = createInsertSchema(addresses).omit({ id: true, createdAt: true });
 export const insertNurseSchema = createInsertSchema(nurses).omit({ id: true, createdAt: true });
 export const insertBookingSchema = createInsertSchema(bookings).omit({ id: true, createdAt: true });
@@ -86,6 +100,9 @@ export const insertAvailabilitySchema = createInsertSchema(availability).omit({ 
 
 export type Profile = typeof profiles.$inferSelect;
 export type InsertProfile = z.infer<typeof insertProfileSchema>;
+
+export type ServiceableArea = typeof serviceableAreas.$inferSelect;
+export type InsertServiceableArea = z.infer<typeof insertServiceableAreaSchema>;
 
 export type Address = typeof addresses.$inferSelect;
 export type InsertAddress = z.infer<typeof insertAddressSchema>;
