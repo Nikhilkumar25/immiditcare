@@ -94,6 +94,7 @@ Preferred communication style: Simple, everyday language.
 - `date-fns`: Date formatting and manipulation
 - `react-day-picker`: Calendar component for date selection
 - `embla-carousel-react`: Service carousel functionality
+- `browser-image-compression`: Client-side image compression to WebP for document uploads
 
 ## Security & Production Readiness
 
@@ -126,14 +127,23 @@ Preferred communication style: Simple, everyday language.
 
 **CRITICAL: Before using nurse onboarding/task management features:**
 2. Run `supabase_nurse_tables.sql` in Supabase SQL Editor
-   - Creates `nurse_assignments`, `vital_records`, `care_notes`, `patient_feedback` tables
+   - Creates `nurse_applications`, `nurse_assignments`, `vital_records`, `care_notes`, `patient_feedback` tables
    - Adds status and approval fields to nurses table
    - Enables RLS policies for secure data access
    - Without this migration, nurse application/dashboard features will not function
 
+**CRITICAL: Before using document upload feature:**
+3. Run `supabase_storage_setup.sql` in Supabase SQL Editor
+   - Creates `nurse-documents` storage bucket (public for MVP, protected by obscure paths)
+   - Sets up RLS policies: authenticated users upload to their folder, anyone can read
+   - Documents are compressed to WebP format (using browser-image-compression) before upload
+   - Without this migration, document uploads in nurse applications will fail
+   - **Production note**: For enhanced security, convert to private bucket with signed URLs
+
 ### Production Deployment Checklist
 - [ ] Run supabase_migration_serviceable_areas.sql in production Supabase database
 - [ ] Run supabase_nurse_tables.sql in production Supabase database
+- [ ] Run supabase_storage_setup.sql in production Supabase database
 - [ ] Add authentication middleware to admin routes
 - [ ] Implement proper role-based access control
 - [ ] Align Drizzle and Supabase schemas completely

@@ -8,7 +8,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
-import { ArrowLeft, ArrowRight, User, GraduationCap, MapPin, Briefcase, CheckCircle, Loader2, Stethoscope, Upload, FileText } from 'lucide-react';
+import { useAuth } from '@/lib/auth-context';
+import { supabase } from '@/lib/supabase';
+import { compressImageToWebP, generateFileName } from '@/lib/image-utils';
+import { ArrowLeft, ArrowRight, User, GraduationCap, MapPin, Briefcase, CheckCircle, Loader2, Stethoscope, Upload, FileText, LogIn } from 'lucide-react';
 
 interface FormData {
   name: string;
@@ -49,8 +52,10 @@ const INDIAN_STATES = [
 export default function NurseApply() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
+  const { user, loading: authLoading } = useAuth();
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
   const [formData, setFormData] = useState<FormData>({
@@ -143,11 +148,65 @@ export default function NurseApply() {
     }
   };
 
+  const uploadFile = async (file: File, prefix: string): Promise<string | null> => {
+    if (!user) return null;
+    
+    try {
+      setUploadProgress(`Compressing ${prefix}...`);
+      const compressed = await compressImageToWebP(file);
+      
+      const fileName = generateFileName(file.name, prefix);
+      const filePath = `${user.id}/${fileName}`;
+      
+      setUploadProgress(`Uploading ${prefix}...`);
+      const { data, error } = await supabase.storage
+        .from('nurse-documents')
+        .upload(filePath, compressed, {
+          contentType: 'image/webp',
+          upsert: false,
+        });
+
+      if (error) {
+        console.error('Upload error:', error);
+        throw error;
+      }
+
+      const { data: urlData } = supabase.storage
+        .from('nurse-documents')
+        .getPublicUrl(filePath);
+
+      return urlData.publicUrl;
+    } catch (error) {
+      console.error(`Error uploading ${prefix}:`, error);
+      return null;
+    }
+  };
+
   const handleSubmit = async () => {
     if (!validateStep4()) return;
+    if (!user) {
+      toast({ title: 'Please sign in to submit your application', variant: 'destructive' });
+      return;
+    }
 
     setLoading(true);
     try {
+      let aadhaarFrontUrl = null;
+      let aadhaarBackUrl = null;
+      let degreeCertificateUrl = null;
+
+      if (aadhaarFront) {
+        aadhaarFrontUrl = await uploadFile(aadhaarFront, 'aadhaar_front');
+      }
+      if (aadhaarBack) {
+        aadhaarBackUrl = await uploadFile(aadhaarBack, 'aadhaar_back');
+      }
+      if (degreeCertificate) {
+        degreeCertificateUrl = await uploadFile(degreeCertificate, 'degree_cert');
+      }
+
+      setUploadProgress('Submitting application...');
+
       const applicationData = {
         name: formData.name,
         email: formData.email,
@@ -163,6 +222,9 @@ export default function NurseApply() {
         lastWorkState: formData.lastWorkState,
         experienceYears: formData.experienceYears ? parseInt(formData.experienceYears) : null,
         experienceDetails: formData.experienceDetails,
+        aadhaarFrontUrl,
+        aadhaarBackUrl,
+        degreeCertificateUrl,
       };
 
       const response = await fetch('/api/nurse-applications', {
@@ -187,8 +249,48 @@ export default function NurseApply() {
       });
     } finally {
       setLoading(false);
+      setUploadProgress('');
     }
   };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-emerald-50 to-white flex items-center justify-center p-4">
+        <Card className="w-full max-w-md text-center">
+          <CardHeader>
+            <div className="mx-auto w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mb-4">
+              <Stethoscope className="w-8 h-8 text-emerald-600" />
+            </div>
+            <CardTitle className="text-2xl">Apply as Nurse</CardTitle>
+            <CardDescription className="text-base mt-2">
+              Please sign in first to submit your application. This helps us securely store your documents.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Button 
+              onClick={() => navigate('/login?redirect=/nurse/apply')} 
+              className="w-full bg-emerald-600 hover:bg-emerald-700"
+              data-testid="button-sign-in"
+            >
+              <LogIn className="w-4 h-4 mr-2" />
+              Sign In to Continue
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/')} className="w-full" data-testid="button-go-home">
+              Back to Home
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   if (submitted) {
     return (
@@ -594,7 +696,7 @@ export default function NurseApply() {
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Submitting...
+                  {uploadProgress || 'Submitting...'}
                 </>
               ) : (
                 'Submit Application'

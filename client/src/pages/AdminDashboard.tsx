@@ -811,10 +811,59 @@ export default function AdminDashboard() {
                         <p className="text-sm">{selectedApplication.experience_details}</p>
                       </div>
                     )}
-                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
-                      <p className="text-sm text-amber-800">
-                        <strong>Note:</strong> Document uploads (Aadhaar, certificates) will be available in a future update.
-                      </p>
+                    
+                    <div className="border-t pt-4">
+                      <p className="text-sm font-medium text-gray-700 mb-3">Uploaded Documents</p>
+                      <div className="grid grid-cols-3 gap-3">
+                        <div className="text-center">
+                          <p className="text-xs text-gray-500 mb-2">Aadhaar Front</p>
+                          {selectedApplication.aadhaar_front_url ? (
+                            <a href={selectedApplication.aadhaar_front_url} target="_blank" rel="noopener noreferrer">
+                              <img 
+                                src={selectedApplication.aadhaar_front_url} 
+                                alt="Aadhaar Front" 
+                                className="w-full h-20 object-cover rounded border hover:opacity-80 transition-opacity"
+                              />
+                            </a>
+                          ) : (
+                            <div className="w-full h-20 bg-gray-100 rounded border flex items-center justify-center">
+                              <span className="text-xs text-gray-400">Not uploaded</span>
+                            </div>
+                          )}
+                        </div>
+                        <div className="text-center">
+                          <p className="text-xs text-gray-500 mb-2">Aadhaar Back</p>
+                          {selectedApplication.aadhaar_back_url ? (
+                            <a href={selectedApplication.aadhaar_back_url} target="_blank" rel="noopener noreferrer">
+                              <img 
+                                src={selectedApplication.aadhaar_back_url} 
+                                alt="Aadhaar Back" 
+                                className="w-full h-20 object-cover rounded border hover:opacity-80 transition-opacity"
+                              />
+                            </a>
+                          ) : (
+                            <div className="w-full h-20 bg-gray-100 rounded border flex items-center justify-center">
+                              <span className="text-xs text-gray-400">Not uploaded</span>
+                            </div>
+                          )}
+                        </div>
+                        <div className="text-center">
+                          <p className="text-xs text-gray-500 mb-2">Degree Certificate</p>
+                          {selectedApplication.degree_certificate_url ? (
+                            <a href={selectedApplication.degree_certificate_url} target="_blank" rel="noopener noreferrer">
+                              <img 
+                                src={selectedApplication.degree_certificate_url} 
+                                alt="Degree Certificate" 
+                                className="w-full h-20 object-cover rounded border hover:opacity-80 transition-opacity"
+                              />
+                            </a>
+                          ) : (
+                            <div className="w-full h-20 bg-gray-100 rounded border flex items-center justify-center">
+                              <span className="text-xs text-gray-400">Not uploaded</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )}

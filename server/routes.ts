@@ -940,7 +940,8 @@ export async function registerRoutes(
       const {
         name, email, phone, qualification, institution, graduationYear,
         currentCity, currentState, currentPincode,
-        lastEmployer, lastWorkCity, lastWorkState, experienceYears, experienceDetails
+        lastEmployer, lastWorkCity, lastWorkState, experienceYears, experienceDetails,
+        aadhaarFrontUrl, aadhaarBackUrl, degreeCertificateUrl
       } = req.body;
 
       if (!name || !email || !phone || !qualification || !institution || !currentCity || !currentState) {
@@ -964,6 +965,9 @@ export async function registerRoutes(
           last_work_state: lastWorkState,
           experience_years: experienceYears,
           experience_details: experienceDetails,
+          aadhaar_front_url: aadhaarFrontUrl,
+          aadhaar_back_url: aadhaarBackUrl,
+          degree_certificate_url: degreeCertificateUrl,
           status: 'pending'
         })
         .select()
