@@ -70,18 +70,23 @@ export default function Profile() {
     setSuccess(false);
 
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .upsert({
+      const response = await fetch('/api/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           id: user.id,
+          phone: user.phone,
           name: name.trim(),
           age: age ? parseInt(age) : null,
           gender: gender || null,
-          blood_group: bloodGroup || null,
-          phone: user.phone,
-        });
+          bloodGroup: bloodGroup || null,
+        }),
+      });
 
-      if (error) throw error;
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Failed to save profile');
+      }
       
       setSuccess(true);
       if (refreshProfile) {
@@ -89,6 +94,7 @@ export default function Profile() {
       }
       setTimeout(() => setSuccess(false), 3000);
     } catch (err: any) {
+      console.error('Profile save error:', err);
       setError(err.message || 'Failed to save profile');
     } finally {
       setSaving(false);

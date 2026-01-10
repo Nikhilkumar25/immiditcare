@@ -34,6 +34,29 @@ export async function registerRoutes(
     }
   });
 
+  app.put("/api/profile", async (req, res) => {
+    try {
+      const { id, phone, name, age, gender, bloodGroup } = req.body;
+      if (!id) {
+        return res.status(400).json({ error: "Profile ID is required" });
+      }
+      const profile = await storage.upsertProfile({
+        id,
+        phone: phone || null,
+        name: name || null,
+        email: null,
+        age: age ? parseInt(age) : null,
+        gender: gender || null,
+        bloodGroup: bloodGroup || null,
+        role: 'user',
+      });
+      res.json(profile);
+    } catch (error) {
+      console.error('Profile upsert error:', error);
+      res.status(500).json({ error: "Failed to save profile" });
+    }
+  });
+
   // Addresses
   app.get("/api/addresses/:userId", async (req, res) => {
     try {

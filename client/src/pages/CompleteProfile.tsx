@@ -34,24 +34,30 @@ export default function CompleteProfile() {
     setError('');
 
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .upsert({
+      const response = await fetch('/api/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           id: user?.id,
           phone: user?.phone,
           name: name.trim(),
           age: age ? parseInt(age) : null,
           gender: gender || null,
-          blood_group: bloodGroup || null,
-        });
+          bloodGroup: bloodGroup || null,
+        }),
+      });
 
-      if (error) throw error;
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Failed to save profile');
+      }
       
       if (refreshProfile) {
         await refreshProfile();
       }
       navigate('/');
     } catch (err: any) {
+      console.error('Complete profile error:', err);
       setError(err.message || 'Failed to update profile');
     } finally {
       setLoading(false);

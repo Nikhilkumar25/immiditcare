@@ -14,6 +14,7 @@ export interface IStorage {
   getProfile(id: string): Promise<Profile | undefined>;
   createProfile(profile: InsertProfile): Promise<Profile>;
   updateProfile(id: string, data: Partial<InsertProfile>): Promise<Profile | undefined>;
+  upsertProfile(profile: InsertProfile): Promise<Profile>;
 
   // Addresses
   getUserAddresses(userId: string): Promise<Address[]>;
@@ -53,6 +54,17 @@ export class DatabaseStorage implements IStorage {
   async updateProfile(id: string, data: Partial<InsertProfile>): Promise<Profile | undefined> {
     const result = await db.update(profiles).set(data).where(eq(profiles.id, id)).returning();
     return result[0];
+  }
+
+  async upsertProfile(profile: InsertProfile): Promise<Profile> {
+    const existing = await this.getProfile(profile.id);
+    if (existing) {
+      const result = await db.update(profiles).set(profile).where(eq(profiles.id, profile.id)).returning();
+      return result[0];
+    } else {
+      const result = await db.insert(profiles).values(profile).returning();
+      return result[0];
+    }
   }
 
   // Addresses
