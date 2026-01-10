@@ -1,15 +1,18 @@
 import { useState } from 'react';
-import { MapPin, Plus, Edit, Trash2, Check, Loader2 } from 'lucide-react';
+import { MapPin, Plus, Edit, Trash2, Check, Loader2, Map as MapIcon, FormInput, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useAuth } from '@/lib/auth-context';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabaseApi } from '@/lib/supabase-api';
 import { toast } from '@/hooks/use-toast';
+import { MapAddressPicker } from './MapAddressPicker';
 import type { Address } from '@shared/schema';
 
 export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address: Address) => void }) {
@@ -17,9 +20,15 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [inputMode, setInputMode] = useState<'manual' | 'map'>('map');
   const [formData, setFormData] = useState({
     label: '',
     full: '',
+    city: '',
+    state: '',
+    pincode: '',
+    lat: null as number | null,
+    lng: null as number | null,
     isDefault: false,
   });
 
@@ -67,18 +76,39 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
   });
 
   const resetForm = () => {
-    setFormData({ label: '', full: '', isDefault: false });
+    setFormData({ 
+      label: '', 
+      full: '', 
+      city: '',
+      state: '',
+      pincode: '',
+      lat: null,
+      lng: null,
+      isDefault: false 
+    });
     setEditingId(null);
+    setInputMode('map');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.label.trim() || !formData.full.trim()) return;
 
+    const dataToSubmit = {
+      label: formData.label,
+      full: formData.full,
+      city: formData.city,
+      state: formData.state,
+      pincode: formData.pincode,
+      lat: formData.lat,
+      lng: formData.lng,
+      isDefault: formData.isDefault,
+    };
+
     if (editingId) {
-      updateMutation.mutate({ id: editingId, data: formData });
+      updateMutation.mutate({ id: editingId, data: dataToSubmit });
     } else {
-      createMutation.mutate(formData);
+      createMutation.mutate(dataToSubmit);
     }
   };
 
@@ -87,9 +117,34 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
     setFormData({
       label: address.label,
       full: address.full,
+      city: address.city || '',
+      state: address.state || '',
+      pincode: address.pincode || '',
+      lat: address.lat,
+      lng: address.lng,
       isDefault: address.isDefault || false,
     });
+    setInputMode('manual');
     setOpen(true);
+  };
+
+  const handleMapLocationSelect = (location: {
+    lat: number;
+    lng: number;
+    address: string;
+    city: string;
+    state: string;
+    pincode: string;
+  }) => {
+    setFormData({
+      ...formData,
+      full: location.address,
+      city: location.city,
+      state: location.state,
+      pincode: location.pincode,
+      lat: location.lat,
+      lng: location.lng,
+    });
   };
 
   if (isLoading) {
@@ -167,10 +222,47 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
             Add New Address
           </Button>
         </DialogTrigger>
-        <DialogContent>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingId ? 'Edit Address' : 'Add New Address'}</DialogTitle>
           </DialogHeader>
+
+          {!editingId && (
+            <Tabs value={inputMode} onValueChange={(val) => setInputMode(val as 'manual' | 'map')} className="w-full">
+              <TabsList className="grid w-full grid-cols-2 mb-4">
+                <TabsTrigger value="map" data-testid="tab-map-entry">
+                  <MapIcon className="w-4 h-4 mr-2" />
+                  Add via Map
+                </TabsTrigger>
+                <TabsTrigger value="manual" data-testid="tab-manual-entry">
+                  <FormInput className="w-4 h-4 mr-2" />
+                  Manual Entry
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="map" className="mt-0">
+                {!import.meta.env.VITE_MAPBOX_TOKEN && (
+                  <Alert className="mb-4">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>
+                      Map functionality requires a Mapbox access token. Please add <code className="bg-gray-100 px-1 py-0.5 rounded text-xs">VITE_MAPBOX_TOKEN</code> to your environment variables.
+                      Get a free token at <a href="https://account.mapbox.com" target="_blank" rel="noopener noreferrer" className="text-primary underline">account.mapbox.com</a> (100k requests/month free).
+                    </AlertDescription>
+                  </Alert>
+                )}
+                <MapAddressPicker 
+                  onLocationSelect={handleMapLocationSelect}
+                  initialLat={formData.lat || undefined}
+                  initialLng={formData.lng || undefined}
+                />
+              </TabsContent>
+
+              <TabsContent value="manual" className="mt-0">
+                <p className="text-sm text-gray-500 mb-4">Enter your address details manually below.</p>
+              </TabsContent>
+            </Tabs>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <Label htmlFor="label">Label *</Label>
@@ -192,6 +284,38 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
                 placeholder="Street, City, State, Pincode"
                 required
                 data-testid="input-address-full"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="city">City</Label>
+                <Input
+                  id="city"
+                  value={formData.city}
+                  onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                  placeholder="City"
+                  data-testid="input-address-city"
+                />
+              </div>
+              <div>
+                <Label htmlFor="state">State</Label>
+                <Input
+                  id="state"
+                  value={formData.state}
+                  onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                  placeholder="State"
+                  data-testid="input-address-state"
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="pincode">Pincode</Label>
+              <Input
+                id="pincode"
+                value={formData.pincode}
+                onChange={(e) => setFormData({ ...formData, pincode: e.target.value })}
+                placeholder="Pincode"
+                data-testid="input-address-pincode"
               />
             </div>
             <div className="flex items-center gap-2">

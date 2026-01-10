@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import Map, { Marker, NavigationControl, GeolocateControl } from 'react-map-gl';
+import Map, { Marker, NavigationControl, GeolocateControl, MapLayerMouseEvent, MarkerDragEvent, GeolocateResultEvent } from 'react-map-gl';
 import { Search, MapPin, Loader2, Navigation } from 'lucide-react';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
@@ -29,7 +29,7 @@ interface GeocodingFeature {
   text: string;
 }
 
-const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || '';
+const MAPBOX_TOKEN = (import.meta.env.VITE_MAPBOX_TOKEN as string) || '';
 const DEFAULT_CENTER = { lat: 28.6139, lng: 77.2090 }; // Delhi
 
 export function MapAddressPicker({ onLocationSelect, initialLat, initialLng }: MapAddressPickerProps) {
@@ -147,7 +147,7 @@ export function MapAddressPicker({ onLocationSelect, initialLat, initialLng }: M
   };
 
   // Handle map click to place marker
-  const handleMapClick = useCallback((event: any) => {
+  const handleMapClick = useCallback((event: MapLayerMouseEvent) => {
     const { lngLat } = event;
     setMarkerPosition({
       latitude: lngLat.lat,
@@ -157,7 +157,7 @@ export function MapAddressPicker({ onLocationSelect, initialLat, initialLng }: M
   }, [reverseGeocode]);
 
   // Handle marker drag
-  const handleMarkerDrag = useCallback((event: any) => {
+  const handleMarkerDrag = useCallback((event: MarkerDragEvent) => {
     const { lngLat } = event;
     setMarkerPosition({
       latitude: lngLat.lat,
@@ -165,7 +165,7 @@ export function MapAddressPicker({ onLocationSelect, initialLat, initialLng }: M
     });
   }, []);
 
-  const handleMarkerDragEnd = useCallback((event: any) => {
+  const handleMarkerDragEnd = useCallback((event: MarkerDragEvent) => {
     const { lngLat } = event;
     reverseGeocode(lngLat.lat, lngLat.lng);
   }, [reverseGeocode]);
@@ -234,7 +234,7 @@ export function MapAddressPicker({ onLocationSelect, initialLat, initialLng }: M
           <GeolocateControl
             position="top-right"
             trackUserLocation
-            onGeolocate={(e) => {
+            onGeolocate={(e: GeolocateResultEvent) => {
               const { latitude, longitude } = e.coords;
               setMarkerPosition({ latitude, longitude });
               reverseGeocode(latitude, longitude);
