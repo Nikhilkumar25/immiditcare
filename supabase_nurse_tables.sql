@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS nurse_applications (
 CREATE INDEX IF NOT EXISTS idx_nurse_applications_status ON nurse_applications(status);
 
 -- Add new columns to nurses table if they don't exist
+ALTER TABLE nurses ADD COLUMN IF NOT EXISTS profile_id UUID REFERENCES profiles(id) ON DELETE CASCADE;
 ALTER TABLE nurses ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'pending';
 ALTER TABLE nurses ADD COLUMN IF NOT EXISTS bio TEXT;
 ALTER TABLE nurses ADD COLUMN IF NOT EXISTS govt_id_number TEXT;
