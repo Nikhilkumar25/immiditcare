@@ -213,4 +213,66 @@ export const supabaseApi = {
     const data = await response.json();
     return (data || []).map(toCamelCase);
   },
+
+  // Serviceable Areas
+  getAllServiceableAreas: async (): Promise<any[]> => {
+    const response = await fetch('/api/admin/serviceable-areas');
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to fetch serviceable areas');
+    }
+    const data = await response.json();
+    return (data || []).map(toCamelCase);
+  },
+
+  createServiceableArea: async (areaData: { name: string; geometry: any; active?: boolean; createdBy?: string }): Promise<any> => {
+    const response = await fetch('/api/admin/serviceable-areas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(areaData),
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to create serviceable area');
+    }
+    const data = await response.json();
+    return toCamelCase(data);
+  },
+
+  updateServiceableArea: async (id: string, updates: { name?: string; geometry?: any; active?: boolean }): Promise<any> => {
+    const response = await fetch(`/api/admin/serviceable-areas/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to update serviceable area');
+    }
+    const data = await response.json();
+    return toCamelCase(data);
+  },
+
+  deleteServiceableArea: async (id: string): Promise<void> => {
+    const response = await fetch(`/api/admin/serviceable-areas/${id}`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to delete serviceable area');
+    }
+  },
+
+  checkAddressServiceability: async (latitude: string, longitude: string): Promise<{ isServiceable: boolean; area: any }> => {
+    const response = await fetch('/api/check-serviceability', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ latitude, longitude }),
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to check serviceability');
+    }
+    return await response.json();
+  },
 };

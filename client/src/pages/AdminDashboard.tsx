@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, lazy, Suspense } from 'react';
 import { 
   Users, 
   Calendar, 
@@ -19,7 +19,10 @@ import {
   Clock,
   Zap,
   Loader2,
-  Star
+  Star,
+  Plus,
+  Trash2,
+  Map as MapIcon
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -40,12 +43,25 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabaseApi } from '@/lib/supabase-api';
 import { format } from 'date-fns';
 import { useAuth } from '@/lib/auth-context';
+import { toast } from '@/hooks/use-toast';
+
+const PolygonMapEditor = lazy(() => import('@/components/PolygonMapEditor'));
 
 const bookingData = [
   { date: 'Mon', bookings: 45, revenue: 22500 },
@@ -81,7 +97,15 @@ const serviceAreas = [
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
+  const queryClient = useQueryClient();
+
+  // Service Areas state
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorMode, setEditorMode] = useState<'create' | 'edit'>('create');
+  const [selectedArea, setSelectedArea] = useState<any>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [areaToDelete, setAreaToDelete] = useState<any>(null);
 
   // Fetch real data from backend APIs
   const { data: allBookings = [], isLoading: bookingsLoading } = useQuery({
@@ -107,6 +131,75 @@ export default function AdminDashboard() {
     queryFn: () => supabaseApi.getAllAddresses(),
     enabled: profile?.role === 'admin',
   });
+
+  const { data: serviceableAreas = [], isLoading: areasLoading } = useQuery({
+    queryKey: ['admin-serviceable-areas'],
+    queryFn: () => supabaseApi.getAllServiceableAreas(),
+    enabled: profile?.role === 'admin',
+  });
+
+  // Service Areas mutations
+  const createAreaMutation = useMutation({
+    mutationFn: (data: { name: string; geometry: any }) => 
+      supabaseApi.createServiceableArea({ ...data, createdBy: user?.id }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-serviceable-areas'] });
+      toast({ title: 'Success', description: 'Serviceable area created successfully' });
+      setEditorOpen(false);
+    },
+    onError: (error: any) => {
+      toast({ title: 'Error', description: error.message || 'Failed to create area', variant: 'destructive' });
+    },
+  });
+
+  const updateAreaMutation = useMutation({
+    mutationFn: ({ id, updates }: { id: string; updates: any }) => 
+      supabaseApi.updateServiceableArea(id, updates),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-serviceable-areas'] });
+      toast({ title: 'Success', description: 'Serviceable area updated successfully' });
+      setEditorOpen(false);
+    },
+    onError: (error: any) => {
+      toast({ title: 'Error', description: error.message || 'Failed to update area', variant: 'destructive' });
+    },
+  });
+
+  const deleteAreaMutation = useMutation({
+    mutationFn: (id: string) => supabaseApi.deleteServiceableArea(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-serviceable-areas'] });
+      toast({ title: 'Success', description: 'Serviceable area deleted successfully' });
+      setDeleteDialogOpen(false);
+      setAreaToDelete(null);
+    },
+    onError: (error: any) => {
+      toast({ title: 'Error', description: error.message || 'Failed to delete area', variant: 'destructive' });
+    },
+  });
+
+  const handleCreateArea = async (data: { name: string; geometry: any }) => {
+    await createAreaMutation.mutateAsync(data);
+  };
+
+  const handleUpdateArea = async (data: { name: string; geometry: any }) => {
+    if (selectedArea) {
+      await updateAreaMutation.mutateAsync({ id: selectedArea.id, updates: data });
+    }
+  };
+
+  const handleToggleActive = async (area: any) => {
+    await updateAreaMutation.mutateAsync({ 
+      id: area.id, 
+      updates: { active: !area.active } 
+    });
+  };
+
+  const handleDeleteArea = async () => {
+    if (areaToDelete) {
+      await deleteAreaMutation.mutateAsync(areaToDelete.id);
+    }
+  };
 
   const statusColors: Record<string, string> = {
     completed: 'bg-green-100 text-green-700',
@@ -374,14 +467,151 @@ export default function AdminDashboard() {
           </TabsContent>
 
           <TabsContent value="areas">
-            <Card className="p-5">
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="font-semibold text-gray-900">Service Areas</h3>
+            {areasLoading ? (
+              <div className="flex justify-center py-20">
+                <Loader2 className="w-8 h-8 animate-spin text-primary" />
               </div>
-              <div className="text-gray-500 text-center py-12">
-                Area management coming soon
-              </div>
-            </Card>
+            ) : (
+              <Card className="p-5">
+                <div className="flex items-center justify-between mb-6">
+                  <h3 className="font-semibold text-gray-900">Serviceable Areas ({serviceableAreas.length})</h3>
+                  <Button 
+                    onClick={() => {
+                      setSelectedArea(null);
+                      setEditorMode('create');
+                      setEditorOpen(true);
+                    }}
+                    data-testid="button-create-area"
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Draw New Area
+                  </Button>
+                </div>
+
+                {serviceableAreas.length === 0 ? (
+                  <div className="text-center py-12">
+                    <MapIcon className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+                    <p className="text-gray-500 mb-4">No serviceable areas defined yet</p>
+                    <Button onClick={() => {
+                      setSelectedArea(null);
+                      setEditorMode('create');
+                      setEditorOpen(true);
+                    }}>
+                      <Plus className="w-4 h-4 mr-2" />
+                      Create First Area
+                    </Button>
+                  </div>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Area Name</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Version</TableHead>
+                        <TableHead>Created</TableHead>
+                        <TableHead>Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {serviceableAreas.map((area: any) => (
+                        <TableRow key={area.id}>
+                          <TableCell className="font-medium">{area.name}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Switch
+                                checked={area.active}
+                                onCheckedChange={() => handleToggleActive(area)}
+                                data-testid={`switch-area-${area.id}`}
+                              />
+                              <Badge className={area.active ? 'bg-green-100 text-green-700 border-0' : 'bg-gray-100 text-gray-600 border-0'}>
+                                {area.active ? 'Active' : 'Inactive'}
+                              </Badge>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline">v{area.version}</Badge>
+                          </TableCell>
+                          <TableCell className="text-gray-500">
+                            {format(new Date(area.createdAt), 'MMM dd, yyyy')}
+                          </TableCell>
+                          <TableCell>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="sm">
+                                  <MoreVertical className="w-4 h-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem 
+                                  onClick={() => {
+                                    setSelectedArea(area);
+                                    setEditorMode('edit');
+                                    setEditorOpen(true);
+                                  }}
+                                  data-testid={`button-edit-${area.id}`}
+                                >
+                                  <Edit className="w-4 h-4 mr-2" />
+                                  Edit Polygon
+                                </DropdownMenuItem>
+                                <DropdownMenuItem 
+                                  className="text-red-600"
+                                  onClick={() => {
+                                    setAreaToDelete(area);
+                                    setDeleteDialogOpen(true);
+                                  }}
+                                  data-testid={`button-delete-${area.id}`}
+                                >
+                                  <Trash2 className="w-4 h-4 mr-2" />
+                                  Delete Area
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </Card>
+            )}
+
+            {/* Polygon Map Editor Modal */}
+            <Suspense fallback={<div>Loading map editor...</div>}>
+              {editorOpen && (
+                <PolygonMapEditor
+                  open={editorOpen}
+                  onClose={() => {
+                    setEditorOpen(false);
+                    setSelectedArea(null);
+                  }}
+                  onSave={editorMode === 'create' ? handleCreateArea : handleUpdateArea}
+                  area={selectedArea}
+                  mode={editorMode}
+                />
+              )}
+            </Suspense>
+
+            {/* Delete Confirmation Dialog */}
+            <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete Serviceable Area?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Are you sure you want to delete "{areaToDelete?.name}"? This action cannot be undone and will affect address serviceability checks.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={handleDeleteArea}
+                    className="bg-red-600 hover:bg-red-700"
+                    data-testid="button-confirm-delete"
+                  >
+                    Delete Area
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </TabsContent>
         </Tabs>
       </main>
