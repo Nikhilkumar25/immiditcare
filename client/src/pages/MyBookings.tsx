@@ -12,12 +12,16 @@ import {
   RotateCcw, 
   ChevronRight,
   MessageSquare,
-  Phone
+  Phone,
+  Loader2
 } from 'lucide-react';
-import { mockBookings, nurses } from '@/lib/data';
 import { format } from 'date-fns';
 import { Link } from 'wouter';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/lib/auth-context';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import type { Booking } from '@shared/schema';
 
 const statusColors = {
   pending: 'bg-amber-100 text-amber-700',
@@ -37,13 +41,31 @@ const statusLabels = {
 
 export default function MyBookings() {
   const [activeTab, setActiveTab] = useState('upcoming');
+  const { user } = useAuth();
 
-  const upcomingBookings = mockBookings.filter(b => 
+  const { data: bookings = [], isLoading } = useQuery({
+    queryKey: ['bookings', user?.id],
+    queryFn: () => user?.id ? api.getUserBookings(user.id) : Promise.resolve([]),
+    enabled: !!user?.id,
+  });
+
+  const upcomingBookings = bookings.filter(b => 
     b.status === 'pending' || b.status === 'confirmed' || b.status === 'in-progress'
   );
-  const pastBookings = mockBookings.filter(b => 
+  const pastBookings = bookings.filter(b => 
     b.status === 'completed' || b.status === 'cancelled'
   );
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Header />
+        <div className="flex items-center justify-center py-20">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -102,7 +124,7 @@ export default function MyBookings() {
   );
 }
 
-function BookingCard({ booking, isPast = false }: { booking: typeof mockBookings[0], isPast?: boolean }) {
+function BookingCard({ booking, isPast = false }: { booking: Booking, isPast?: boolean }) {
   const [showRating, setShowRating] = useState(false);
   const [rating, setRating] = useState(0);
 
@@ -111,39 +133,32 @@ function BookingCard({ booking, isPast = false }: { booking: typeof mockBookings
       <div className="p-5">
         <div className="flex items-start justify-between mb-4">
           <div>
-            <h3 className="font-semibold text-gray-900">{booking.service.name}</h3>
-            <p className="text-sm text-gray-500 mt-0.5">Booking ID: {booking.id}</p>
+            <h3 className="font-semibold text-gray-900">{booking.serviceName}</h3>
+            <p className="text-sm text-gray-500 mt-0.5">Booking ID: {booking.id.slice(0, 8)}</p>
           </div>
-          <Badge className={cn('border-0', statusColors[booking.status])}>
-            {statusLabels[booking.status]}
+          <Badge className={cn('border-0', statusColors[booking.status as keyof typeof statusColors])}>
+            {statusLabels[booking.status as keyof typeof statusLabels]}
           </Badge>
         </div>
 
         <div className="space-y-3 mb-4">
           <div className="flex items-center gap-3 text-sm">
             <Calendar className="w-4 h-4 text-gray-400" />
-            <span>{format(new Date(booking.date), 'EEE, MMM d, yyyy')}</span>
+            <span>{format(new Date(booking.scheduledDate), 'EEE, MMM d, yyyy')}</span>
             <span className="text-gray-300">•</span>
             <Clock className="w-4 h-4 text-gray-400" />
-            <span>{booking.time}</span>
-          </div>
-          <div className="flex items-start gap-3 text-sm">
-            <MapPin className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
-            <span className="text-gray-600">{booking.address.full}</span>
+            <span>{booking.scheduledTime}</span>
           </div>
         </div>
 
-        {booking.nurse && (
+        {booking.nurseId && (
           <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl mb-4">
             <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
-              <span className="font-bold text-primary">{booking.nurse.name[0]}</span>
+              <span className="font-bold text-primary">N</span>
             </div>
             <div className="flex-1">
-              <p className="font-medium text-gray-900">{booking.nurse.name}</p>
-              <div className="flex items-center gap-1 text-sm">
-                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                <span>{booking.nurse.rating}</span>
-              </div>
+              <p className="font-medium text-gray-900">Assigned Nurse</p>
+              <p className="text-sm text-gray-500">ID: {booking.nurseId.slice(0, 8)}</p>
             </div>
             {!isPast && (
               <div className="flex gap-2">
@@ -175,7 +190,7 @@ function BookingCard({ booking, isPast = false }: { booking: typeof mockBookings
                 <Star className="w-4 h-4 mr-1" />
                 Rate Service
               </Button>
-              <Link href={`/book/${booking.service.id}`}>
+              <Link href="/">
                 <Button size="sm" data-testid={`button-rebook-${booking.id}`}>
                   <RotateCcw className="w-4 h-4 mr-1" />
                   Book Again

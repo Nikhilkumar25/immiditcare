@@ -26,6 +26,10 @@ import { services, generateTimeSlots, savedAddresses, nurses, TimeSlot, Address 
 import { useBooking } from '@/lib/booking-context';
 import { cn } from '@/lib/utils';
 import { Link } from 'wouter';
+import { useAuth } from '@/lib/auth-context';
+import { useMutation } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import { toast } from '@/hooks/use-toast';
 
 type BookingStep = 'service' | 'datetime' | 'address' | 'review';
 
@@ -107,8 +111,48 @@ export default function BookService() {
     }
   };
 
+  const { user } = useAuth();
+  
+  const createBookingMutation = useMutation({
+    mutationFn: async () => {
+      if (!user?.id || !service || !state.selectedDate || !state.selectedSlot || !state.address) {
+        throw new Error('Missing required booking data');
+      }
+
+      const nurses = await api.getNurses(true);
+      const assignedNurse = nurses[0];
+
+      return api.createBooking({
+        userId: user.id,
+        nurseId: assignedNurse?.id || null,
+        addressId: state.address.id || null,
+        serviceType: service.category,
+        serviceName: service.name,
+        scheduledDate: state.selectedDate,
+        scheduledTime: state.selectedSlot.time,
+        duration: service.duration,
+        basePrice: service.basePrice,
+        addons: state.addOns.map(a => a.name),
+        totalPrice: getTotalPrice(),
+        prescriptionUrl: prescriptionUploaded ? 'uploaded' : null,
+        patientNotes: notes,
+        status: 'confirmed',
+      });
+    },
+    onSuccess: () => {
+      navigate('/booking-confirmed');
+    },
+    onError: (error) => {
+      toast({
+        title: 'Booking Failed',
+        description: error.message || 'Failed to create booking. Please try again.',
+        variant: 'destructive',
+      });
+    },
+  });
+
   const handleConfirmBooking = () => {
-    navigate('/booking-confirmed');
+    createBookingMutation.mutate();
   };
 
   return (
