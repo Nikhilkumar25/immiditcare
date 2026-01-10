@@ -19,6 +19,39 @@ L.Icon.Default.mergeOptions({
   shadowUrl: markerShadow,
 });
 
+const loadLeafletDraw = (): Promise<void> => {
+  return new Promise((resolve, reject) => {
+    if ((L as any).Control?.Draw) {
+      resolve();
+      return;
+    }
+
+    const cssLink = document.createElement('link');
+    cssLink.rel = 'stylesheet';
+    cssLink.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.2/leaflet.draw.css';
+    document.head.appendChild(cssLink);
+
+    const script = document.createElement('script');
+    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.2/leaflet.draw.js';
+    script.onload = () => {
+      let attempts = 0;
+      const check = () => {
+        attempts++;
+        if ((L as any).Control?.Draw) {
+          resolve();
+        } else if (attempts > 20) {
+          reject(new Error('Leaflet.draw failed to initialize'));
+        } else {
+          setTimeout(check, 100);
+        }
+      };
+      check();
+    };
+    script.onerror = () => reject(new Error('Failed to load Leaflet.draw script'));
+    document.head.appendChild(script);
+  });
+};
+
 interface PolygonMapEditorProps {
   open: boolean;
   onClose: () => void;
@@ -31,14 +64,12 @@ function DrawController({
   geometry, 
   onGeometryChange,
   mode,
-  onReady,
-  onError
+  drawLoaded
 }: { 
   geometry: any; 
   onGeometryChange: (geo: any) => void;
   mode: 'create' | 'edit';
-  onReady: () => void;
-  onError: (msg: string) => void;
+  drawLoaded: boolean;
 }) {
   const map = useMap();
   const drawnItemsRef = useRef<L.FeatureGroup | null>(null);
@@ -46,118 +77,88 @@ function DrawController({
   const initializedRef = useRef(false);
 
   useEffect(() => {
-    if (!map || initializedRef.current) return;
+    if (!map || !drawLoaded || initializedRef.current) return;
 
-    const waitForLeafletDraw = () => {
-      return new Promise<void>((resolve, reject) => {
-        let attempts = 0;
-        const maxAttempts = 50;
-        
-        const check = () => {
-          attempts++;
-          const globalL = (window as any).L;
-          if (globalL?.Control?.Draw) {
-            resolve();
-          } else if (attempts >= maxAttempts) {
-            reject(new Error('Leaflet.draw failed to load'));
-          } else {
-            setTimeout(check, 100);
-          }
-        };
-        check();
+    const LDraw = L as any;
+    if (!LDraw.Control?.Draw) {
+      console.error('Leaflet.draw not available');
+      return;
+    }
+
+    initializedRef.current = true;
+
+    const drawnItems = new LDraw.FeatureGroup();
+    map.addLayer(drawnItems);
+    drawnItemsRef.current = drawnItems;
+
+    const drawControl = new LDraw.Control.Draw({
+      position: 'topright',
+      draw: {
+        rectangle: false,
+        circle: false,
+        circlemarker: false,
+        marker: false,
+        polyline: false,
+        polygon: {
+          allowIntersection: false,
+          showArea: true,
+          shapeOptions: {
+            color: '#10b981',
+            fillColor: '#10b981',
+            fillOpacity: 0.2,
+            weight: 2,
+          },
+        },
+      },
+      edit: {
+        featureGroup: drawnItems,
+      },
+    });
+    map.addControl(drawControl);
+    drawControlRef.current = drawControl;
+
+    map.on('draw:created', (e: any) => {
+      drawnItems.clearLayers();
+      const layer = e.layer;
+      drawnItems.addLayer(layer);
+      const geoJSON = layer.toGeoJSON();
+      onGeometryChange(geoJSON.geometry);
+    });
+
+    map.on('draw:edited', (e: any) => {
+      e.layers.eachLayer((layer: any) => {
+        const geoJSON = layer.toGeoJSON();
+        onGeometryChange(geoJSON.geometry);
       });
-    };
+    });
 
-    const initDraw = async () => {
+    map.on('draw:deleted', () => {
+      onGeometryChange(null);
+    });
+
+    if (geometry && mode === 'edit') {
       try {
-        await waitForLeafletDraw();
-        
-        if (initializedRef.current) return;
-        initializedRef.current = true;
-
-        const globalL = (window as any).L;
-        
-        const drawnItems = new globalL.FeatureGroup();
-        map.addLayer(drawnItems);
-        drawnItemsRef.current = drawnItems;
-
-        const drawControl = new globalL.Control.Draw({
-          position: 'topright',
-          draw: {
-            rectangle: false,
-            circle: false,
-            circlemarker: false,
-            marker: false,
-            polyline: false,
-            polygon: {
-              allowIntersection: false,
-              showArea: true,
-              shapeOptions: {
-                color: '#10b981',
-                fillColor: '#10b981',
-                fillOpacity: 0.2,
-                weight: 2,
-              },
-            },
-          },
-          edit: {
-            featureGroup: drawnItems,
+        const geoData = typeof geometry === 'string' ? JSON.parse(geometry) : geometry;
+        const layer = LDraw.geoJSON(geoData, {
+          style: {
+            color: '#10b981',
+            fillColor: '#10b981',
+            fillOpacity: 0.2,
+            weight: 2,
           },
         });
-        map.addControl(drawControl);
-        drawControlRef.current = drawControl;
-
-        map.on('draw:created', (e: any) => {
-          drawnItems.clearLayers();
-          const layer = e.layer;
-          drawnItems.addLayer(layer);
-          const geoJSON = layer.toGeoJSON();
-          onGeometryChange(geoJSON.geometry);
-        });
-
-        map.on('draw:edited', (e: any) => {
-          e.layers.eachLayer((layer: any) => {
-            const geoJSON = layer.toGeoJSON();
-            onGeometryChange(geoJSON.geometry);
-          });
-        });
-
-        map.on('draw:deleted', () => {
-          onGeometryChange(null);
-        });
-
-        if (geometry && mode === 'edit') {
-          try {
-            const geoData = typeof geometry === 'string' ? JSON.parse(geometry) : geometry;
-            const layer = globalL.geoJSON(geoData, {
-              style: {
-                color: '#10b981',
-                fillColor: '#10b981',
-                fillOpacity: 0.2,
-                weight: 2,
-              },
-            });
-            layer.eachLayer((l: any) => drawnItems.addLayer(l));
-            
-            const bounds = layer.getBounds();
-            if (bounds.isValid()) {
-              map.fitBounds(bounds, { padding: [50, 50] });
-            }
-          } catch (e) {
-            console.error('Error loading geometry:', e);
-          }
-        } else {
-          map.setView([20.5937, 78.9629], 5);
+        layer.eachLayer((l: any) => drawnItems.addLayer(l));
+        
+        const bounds = layer.getBounds();
+        if (bounds.isValid()) {
+          map.fitBounds(bounds, { padding: [50, 50] });
         }
-
-        onReady();
-      } catch (err) {
-        console.error('Error initializing draw controls:', err);
-        onError('Drawing tools failed to load. Please refresh the page.');
+      } catch (e) {
+        console.error('Error loading geometry:', e);
       }
-    };
-
-    initDraw();
+    } else {
+      map.setView([20.5937, 78.9629], 5);
+    }
 
     return () => {
       if (drawControlRef.current) {
@@ -171,7 +172,7 @@ function DrawController({
       map.off('draw:deleted');
       initializedRef.current = false;
     };
-  }, [map, geometry, onGeometryChange, mode, onReady, onError]);
+  }, [map, geometry, onGeometryChange, mode, drawLoaded]);
 
   return null;
 }
@@ -181,13 +182,16 @@ export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: 
   const [geometry, setGeometry] = useState<any>(null);
   const [saving, setSaving] = useState(false);
   const [mapKey, setMapKey] = useState(0);
-  const [drawReady, setDrawReady] = useState(false);
+  const [drawLoaded, setDrawLoaded] = useState(false);
   const [drawError, setDrawError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (open) {
-      setDrawReady(false);
+      setLoading(true);
+      setDrawLoaded(false);
       setDrawError(null);
+      
       if (area && mode === 'edit') {
         setName(area.name);
         try {
@@ -201,6 +205,17 @@ export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: 
         setGeometry(null);
       }
       setMapKey(k => k + 1);
+
+      loadLeafletDraw()
+        .then(() => {
+          setDrawLoaded(true);
+          setLoading(false);
+        })
+        .catch((err) => {
+          console.error('Failed to load Leaflet.draw:', err);
+          setDrawError('Drawing tools failed to load. Please refresh and try again.');
+          setLoading(false);
+        });
     }
   }, [area, mode, open]);
 
@@ -231,6 +246,22 @@ export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: 
     }
   };
 
+  const handleRetry = () => {
+    setDrawError(null);
+    setLoading(true);
+    loadLeafletDraw()
+      .then(() => {
+        setDrawLoaded(true);
+        setLoading(false);
+        setMapKey(k => k + 1);
+      })
+      .catch((err) => {
+        console.error('Retry failed:', err);
+        setDrawError('Drawing tools failed to load. Please refresh the page.');
+        setLoading(false);
+      });
+  };
+
   if (!open) return null;
 
   return (
@@ -255,7 +286,7 @@ export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: 
           </div>
 
           <div className="flex-1 rounded-lg overflow-hidden border border-gray-200 relative" style={{ minHeight: '400px' }}>
-            {!drawReady && !drawError && (
+            {loading && (
               <div className="absolute inset-0 bg-white/80 flex items-center justify-center z-[1000]">
                 <div className="flex items-center gap-2 text-gray-600">
                   <Loader2 className="w-5 h-5 animate-spin" />
@@ -271,10 +302,7 @@ export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: 
                   <Button 
                     variant="outline" 
                     size="sm"
-                    onClick={() => {
-                      setDrawError(null);
-                      setMapKey(k => k + 1);
-                    }}
+                    onClick={handleRetry}
                   >
                     Retry
                   </Button>
@@ -296,8 +324,7 @@ export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: 
                 geometry={geometry} 
                 onGeometryChange={handleGeometryChange}
                 mode={mode}
-                onReady={() => setDrawReady(true)}
-                onError={setDrawError}
+                drawLoaded={drawLoaded}
               />
             </MapContainer>
           </div>
