@@ -57,8 +57,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
+    let mounted = true;
+    
+    // Timeout to prevent infinite loading if Supabase is unreachable
+    const timeout = setTimeout(() => {
+      if (mounted && loading) {
+        console.warn('Auth session check timed out, showing login screen');
+        setLoading(false);
+      }
+    }, 5000);
+
     supabase.auth.getSession()
       .then(async ({ data: { session }, error }) => {
+        if (!mounted) return;
+        clearTimeout(timeout);
+        
         if (error) {
           console.error('Error getting session:', error);
           setLoading(false);
@@ -80,6 +93,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       })
       .catch((error) => {
+        if (!mounted) return;
+        clearTimeout(timeout);
         console.error('Failed to get session:', error);
         setLoading(false);
       });
@@ -104,7 +119,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     );
 
-    return () => subscription.unsubscribe();
+    return () => {
+      mounted = false;
+      clearTimeout(timeout);
+      subscription.unsubscribe();
+    };
   }, []);
 
   const signOut = async () => {
