@@ -2,8 +2,6 @@ import { useState, useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import 'leaflet-draw';
-import 'leaflet-draw/dist/leaflet.draw.css';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -35,117 +33,137 @@ function MapController({ geometry, onGeometryChange }: { geometry: any; onGeomet
   const drawnItemsRef = useRef<L.FeatureGroup | null>(null);
   const drawControlRef = useRef<any>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
     if (!map) return;
 
-    // Clear any previous error state before attempting initialization
-    setError(null);
+    let mounted = true;
 
-    try {
-      // Check if Leaflet.draw is available
-      if (!(L as any).Control?.Draw) {
-        setError('Leaflet.draw is not loaded. Please refresh the page.');
-        console.error('Leaflet.draw is not available');
-        return;
-      }
+    const initializeDrawControls = async () => {
+      setLoading(true);
+      setError(null);
 
-      // Create feature group for drawn items
-      const drawnItems = new L.FeatureGroup();
-      map.addLayer(drawnItems);
-      drawnItemsRef.current = drawnItems;
+      try {
+        // Dynamically import leaflet-draw
+        await import('leaflet-draw');
+        await import('leaflet-draw/dist/leaflet.draw.css');
 
-      // Initialize draw control
-      const drawControl = new (L.Control as any).Draw({
-        position: 'topright',
-        draw: {
-          rectangle: false,
-          circle: false,
-          circlemarker: false,
-          marker: false,
-          polyline: false,
-          polygon: {
-            allowIntersection: false,
-            showArea: true,
-            shapeOptions: {
-              color: '#10b981',
-              fillColor: '#10b981',
-              fillOpacity: 0.2,
-              weight: 2,
+        if (!mounted) return;
+
+        // Check if Leaflet.draw is available
+        if (!(L as any).Control?.Draw) {
+          setError('Leaflet.draw failed to load. Please refresh the page.');
+          setLoading(false);
+          return;
+        }
+
+        // Create feature group for drawn items
+        const drawnItems = new L.FeatureGroup();
+        map.addLayer(drawnItems);
+        drawnItemsRef.current = drawnItems;
+
+        // Initialize draw control
+        const drawControl = new (L.Control as any).Draw({
+          position: 'topright',
+          draw: {
+            rectangle: false,
+            circle: false,
+            circlemarker: false,
+            marker: false,
+            polyline: false,
+            polygon: {
+              allowIntersection: false,
+              showArea: true,
+              shapeOptions: {
+                color: '#10b981',
+                fillColor: '#10b981',
+                fillOpacity: 0.2,
+                weight: 2,
+              },
             },
           },
-        },
-        edit: {
-          featureGroup: drawnItems,
-        },
-      });
-      map.addControl(drawControl);
-      drawControlRef.current = drawControl;
-
-    // Event handlers
-    const onCreated = (e: any) => {
-      const { layer } = e;
-      drawnItems.addLayer(layer);
-      const geoJSON = layer.toGeoJSON();
-      onGeometryChange(geoJSON.geometry);
-    };
-
-    const onEdited = (e: any) => {
-      const layers = e.layers;
-      layers.eachLayer((layer: any) => {
-        const geoJSON = layer.toGeoJSON();
-        onGeometryChange(geoJSON.geometry);
-      });
-    };
-
-    const onDeleted = () => {
-      onGeometryChange(null);
-    };
-
-      map.on('draw:created', onCreated);
-      map.on('draw:edited', onEdited);
-      map.on('draw:deleted', onDeleted);
-
-      // Load existing geometry if provided
-      if (geometry && drawnItems) {
-        const layer = L.geoJSON(geometry);
-        layer.eachLayer((l) => {
-          drawnItems.addLayer(l);
+          edit: {
+            featureGroup: drawnItems,
+          },
         });
-        
-        const bounds = layer.getBounds();
-        if (bounds.isValid()) {
-          map.fitBounds(bounds, { padding: [50, 50] });
-        }
-      } else {
-        map.setView([20.5937, 78.9629], 5);
-      }
+        map.addControl(drawControl);
+        drawControlRef.current = drawControl;
 
-      // Cleanup
-      return () => {
-        if (drawControlRef.current) {
-          try {
-            map.removeControl(drawControlRef.current);
-          } catch (e) {
-            console.error('Error removing draw control:', e);
+        // Event handlers
+        const onCreated = (e: any) => {
+          const { layer } = e;
+          drawnItems.addLayer(layer);
+          const geoJSON = layer.toGeoJSON();
+          onGeometryChange(geoJSON.geometry);
+        };
+
+        const onEdited = (e: any) => {
+          const layers = e.layers;
+          layers.eachLayer((layer: any) => {
+            const geoJSON = layer.toGeoJSON();
+            onGeometryChange(geoJSON.geometry);
+          });
+        };
+
+        const onDeleted = () => {
+          onGeometryChange(null);
+        };
+
+        map.on('draw:created', onCreated);
+        map.on('draw:edited', onEdited);
+        map.on('draw:deleted', onDeleted);
+
+        // Load existing geometry if provided
+        if (geometry && drawnItems) {
+          const layer = L.geoJSON(geometry);
+          layer.eachLayer((l) => {
+            drawnItems.addLayer(l);
+          });
+          
+          const bounds = layer.getBounds();
+          if (bounds.isValid()) {
+            map.fitBounds(bounds, { padding: [50, 50] });
           }
+        } else {
+          map.setView([20.5937, 78.9629], 5);
         }
-        if (drawnItemsRef.current) {
-          try {
-            map.removeLayer(drawnItemsRef.current);
-          } catch (e) {
-            console.error('Error removing drawn items:', e);
-          }
+
+        setLoading(false);
+
+      } catch (err) {
+        console.error('Error initializing map drawing controls:', err);
+        if (mounted) {
+          setError('Failed to load map controls. Please try again.');
+          setLoading(false);
         }
-        map.off('draw:created', onCreated);
-        map.off('draw:edited', onEdited);
-        map.off('draw:deleted', onDeleted);
-      };
-    } catch (err) {
-      console.error('Error initializing map drawing controls:', err);
-      setError('Failed to initialize map controls. Please try again.');
-    }
+      }
+    };
+
+    initializeDrawControls();
+
+    // Cleanup
+    return () => {
+      mounted = false;
+      if (drawControlRef.current) {
+        try {
+          map.removeControl(drawControlRef.current);
+        } catch (e) {
+          console.error('Error removing draw control:', e);
+        }
+      }
+      if (drawnItemsRef.current) {
+        try {
+          map.removeLayer(drawnItemsRef.current);
+        } catch (e) {
+          console.error('Error removing drawn items:', e);
+        }
+      }
+      map.off('draw:created');
+      map.off('draw:edited');
+      map.off('draw:deleted');
+    };
   }, [map, retryKey]);
 
   // Update geometry when prop changes
@@ -163,6 +181,15 @@ function MapController({ geometry, onGeometryChange }: { geometry: any; onGeomet
       });
     }
   }, [geometry]);
+
+  if (loading) {
+    return (
+      <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-blue-100 border border-blue-400 text-blue-700 px-4 py-3 rounded z-[1000] flex items-center gap-2">
+        <Loader2 className="w-4 h-4 animate-spin" />
+        <span>Loading map controls...</span>
+      </div>
+    );
+  }
 
   if (error) {
     return (

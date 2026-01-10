@@ -576,7 +576,7 @@ export default function AdminDashboard() {
             )}
 
             {/* Polygon Map Editor Modal */}
-            <Suspense fallback={<div>Loading map editor...</div>}>
+            <Suspense fallback={<div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"><div className="bg-white p-6 rounded-lg">Loading map editor...</div></div>}>
               {editorOpen && (
                 <PolygonMapEditor
                   open={editorOpen}
