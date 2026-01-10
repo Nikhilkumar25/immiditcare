@@ -149,18 +149,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 async function ensureProfileExists(user: User) {
   try {
-    const { data: existing } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('id', user.id)
-      .single();
-
-    if (!existing) {
-      await supabase.from('profiles').insert({
+    const response = await fetch('/api/profile', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
         id: user.id,
         phone: user.phone,
-        role: 'user',
-      });
+      }),
+    });
+    
+    if (!response.ok) {
+      const data = await response.json();
+      console.error('Error ensuring profile exists:', data.error);
     }
   } catch (error) {
     console.error('Error ensuring profile exists:', error);

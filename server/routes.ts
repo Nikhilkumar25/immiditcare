@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertAddressSchema, insertBookingSchema, insertNurseSchema } from "@shared/schema";
 import { z } from "zod";
+import { supabaseAdmin } from "./supabaseAdmin";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -40,17 +41,27 @@ export async function registerRoutes(
       if (!id) {
         return res.status(400).json({ error: "Profile ID is required" });
       }
-      const profile = await storage.upsertProfile({
-        id,
-        phone: phone || null,
-        name: name || null,
-        email: null,
-        age: age ? parseInt(age) : null,
-        gender: gender || null,
-        bloodGroup: bloodGroup || null,
-        role: 'user',
-      });
-      res.json(profile);
+      
+      const { data, error } = await supabaseAdmin
+        .from('profiles')
+        .upsert({
+          id,
+          phone: phone || null,
+          name: name || null,
+          age: age ? parseInt(age) : null,
+          gender: gender || null,
+          blood_group: bloodGroup || null,
+          role: 'user',
+        }, { onConflict: 'id' })
+        .select()
+        .single();
+      
+      if (error) {
+        console.error('Supabase profile upsert error:', error);
+        return res.status(500).json({ error: error.message });
+      }
+      
+      res.json(data);
     } catch (error) {
       console.error('Profile upsert error:', error);
       res.status(500).json({ error: "Failed to save profile" });
