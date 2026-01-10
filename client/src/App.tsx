@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Switch, Route } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -120,6 +121,29 @@ function AppContent() {
 }
 
 function App() {
+  // TEMPORARY: Bypass all providers to test if React renders at all
+  const [testMode] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('test') === '1';
+  });
+
+  if (testMode) {
+    return (
+      <div style={{ 
+        minHeight: '100vh', 
+        backgroundColor: '#3b82f6', 
+        color: 'white',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontSize: '32px',
+        fontFamily: 'system-ui'
+      }}>
+        React is working! 🎉
+      </div>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
