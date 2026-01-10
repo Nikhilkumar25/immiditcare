@@ -36,15 +36,21 @@ Preferred communication style: Simple, everyday language.
 - **nurses**: Healthcare provider profiles with specializations and ratings
 - **bookings**: Service appointments linking users, nurses, and addresses
 - **availability**: Nurse time slot management
+- **serviceable_areas**: Geographic polygons defining service coverage zones (PostGIS with SRID 4326), managed via admin dashboard with OpenStreetMap polygon editor
 
 ### Key Features
-- **Map-Based Address Picker**: Interactive Mapbox integration with search, drag-and-drop markers, reverse geocoding, and GPS location
+- **Map-Based Address Picker**: Interactive OpenStreetMap integration with search, drag-and-drop markers, reverse geocoding, and GPS location
 - **Blinkit-Style Address System**: Persistent address bar, quick switcher modal, and address guard for booking flows
+- **Serviceable Areas Management**: Admin-controlled geographic polygons for defining service coverage zones
+  - OpenStreetMap-based polygon editor with draw/edit/delete capabilities
+  - PostGIS backend with spatial queries for point-in-polygon checks (SRID 4326)
+  - Active/inactive toggle for service area management
+  - **CRITICAL**: Requires running `supabase_migration_serviceable_areas.sql` in Supabase SQL Editor before use
 - Multi-step booking flow with date/time selection
 - Address management with manual fallback option
 - Prescription upload support
 - Real-time nurse matching for instant help
-- Admin dashboard with booking and nurse management
+- Admin dashboard with booking, nurse, and service area management
 
 ## External Dependencies
 
@@ -93,7 +99,16 @@ Preferred communication style: Simple, everyday language.
    - Implement rate limiting for API routes
    - Add CSRF protection for state-changing operations
 
+### Setup Requirements
+**CRITICAL: Before using serviceable areas feature:**
+1. Run `supabase_migration_serviceable_areas.sql` in Supabase SQL Editor
+   - This creates the `serviceable_areas` table with PostGIS geometry support
+   - Adds spatial indexes for performance
+   - Creates RPC functions for polygon operations (create, update, check serviceability)
+   - Without this migration, the admin service areas tab will not function
+
 ### Production Deployment Checklist
+- [ ] Run supabase_migration_serviceable_areas.sql in production Supabase database
 - [ ] Add authentication middleware to admin routes
 - [ ] Implement proper role-based access control
 - [ ] Align Drizzle and Supabase schemas completely
