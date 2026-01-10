@@ -60,7 +60,54 @@ function AppContent() {
 
   if (!profile?.name) {
     console.log('Rendering CompleteProfile because no profile name');
-    return <CompleteProfile />;
+    // Simplified test - just render a simple div to test if React DOM is working
+    return (
+      <div style={{ 
+        minHeight: '100vh', 
+        backgroundColor: '#10b981', 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'center',
+        flexDirection: 'column',
+        padding: '20px'
+      }}>
+        <div style={{ 
+          backgroundColor: 'white', 
+          padding: '40px', 
+          borderRadius: '12px',
+          boxShadow: '0 4px 20px rgba(0,0,0,0.1)',
+          textAlign: 'center',
+          maxWidth: '400px'
+        }}>
+          <h1 style={{ fontSize: '24px', marginBottom: '16px', color: '#111' }}>
+            Complete Your Profile
+          </h1>
+          <p style={{ color: '#666', marginBottom: '24px' }}>
+            Phone: {user?.phone || 'Unknown'}
+          </p>
+          <button
+            onClick={() => {
+              import('@/lib/supabase').then(({ supabase }) => {
+                supabase.auth.signOut().then(() => {
+                  window.location.href = '/';
+                });
+              });
+            }}
+            style={{
+              backgroundColor: '#ef4444',
+              color: 'white',
+              padding: '12px 24px',
+              borderRadius: '8px',
+              border: 'none',
+              cursor: 'pointer',
+              fontSize: '16px'
+            }}
+          >
+            Sign Out
+          </button>
+        </div>
+      </div>
+    );
   }
 
   console.log('Rendering main app with BookingProvider');
