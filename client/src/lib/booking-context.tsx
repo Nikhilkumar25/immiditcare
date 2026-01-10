@@ -1,5 +1,6 @@
-import { createContext, useContext, useState, ReactNode } from 'react';
-import { Service, AddOn, TimeSlot, Address, Nurse, savedAddresses } from './data';
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { Service, AddOn, TimeSlot, Address, Nurse } from './data';
+import { useAddress } from './address-context';
 
 interface BookingState {
   service: Service | null;
@@ -27,7 +28,7 @@ const initialState: BookingState = {
   service: null,
   selectedDate: null,
   selectedSlot: null,
-  address: savedAddresses[0] || null,
+  address: null,
   addOns: [],
   prescriptionFile: null,
   assignedNurse: null,
@@ -37,6 +38,14 @@ const BookingContext = createContext<BookingContextType | null>(null);
 
 export function BookingProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<BookingState>(initialState);
+  const { selectedAddress } = useAddress();
+
+  // Sync booking address with global selected address
+  useEffect(() => {
+    if (selectedAddress && !state.address) {
+      setState(prev => ({ ...prev, address: selectedAddress as any }));
+    }
+  }, [selectedAddress, state.address]);
 
   const setService = (service: Service) => {
     setState(prev => ({ ...prev, service, addOns: [] }));
@@ -81,7 +90,10 @@ export function BookingProvider({ children }: { children: ReactNode }) {
   };
 
   const reset = () => {
-    setState(initialState);
+    setState({
+      ...initialState,
+      address: selectedAddress as any, // Keep selected address on reset
+    });
   };
 
   return (

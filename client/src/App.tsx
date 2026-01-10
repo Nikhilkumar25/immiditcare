@@ -5,7 +5,9 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BookingProvider } from "@/lib/booking-context";
 import { AuthProvider } from "@/lib/auth-context";
+import { AddressProvider } from "@/lib/address-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { AddressGuard } from "@/components/AddressGuard";
 import Home from "@/pages/Home";
 import BookService from "@/pages/BookService";
 import BookingConfirmed from "@/pages/BookingConfirmed";
@@ -20,19 +22,21 @@ import NotFound from "@/pages/not-found";
 
 function Router() {
   return (
-    <Switch>
-      <Route path="/" component={Home} />
-      <Route path="/book/:serviceId" component={BookService} />
-      <Route path="/booking-confirmed" component={BookingConfirmed} />
-      <Route path="/bookings" component={MyBookings} />
-      <Route path="/nurse" component={NurseDashboard} />
-      <Route path="/admin" component={AdminDashboard} />
-      <Route path="/instant-help" component={InstantHelp} />
-      <Route path="/login" component={Login} />
-      <Route path="/complete-profile" component={CompleteProfile} />
-      <Route path="/profile" component={Profile} />
-      <Route component={NotFound} />
-    </Switch>
+    <AddressGuard>
+      <Switch>
+        <Route path="/" component={Home} />
+        <Route path="/book/:serviceId" component={BookService} />
+        <Route path="/booking-confirmed" component={BookingConfirmed} />
+        <Route path="/bookings" component={MyBookings} />
+        <Route path="/nurse" component={NurseDashboard} />
+        <Route path="/admin" component={AdminDashboard} />
+        <Route path="/instant-help" component={InstantHelp} />
+        <Route path="/login" component={Login} />
+        <Route path="/complete-profile" component={CompleteProfile} />
+        <Route path="/profile" component={Profile} />
+        <Route component={NotFound} />
+      </Switch>
+    </AddressGuard>
   );
 }
 
@@ -42,10 +46,12 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <AuthProvider>
-            <BookingProvider>
-              <Toaster />
-              <Router />
-            </BookingProvider>
+            <AddressProvider>
+              <BookingProvider>
+                <Toaster />
+                <Router />
+              </BookingProvider>
+            </AddressProvider>
           </AuthProvider>
         </TooltipProvider>
       </QueryClientProvider>

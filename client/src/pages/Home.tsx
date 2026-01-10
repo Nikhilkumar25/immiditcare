@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { ServiceCard } from '@/components/ServiceCard';
 import { TrustBadges } from '@/components/TrustBadges';
 import { Header } from '@/components/layout/Header';
+import { AddressBar } from '@/components/AddressBar';
 import { services } from '@/lib/data';
 import { Link } from 'wouter';
 
@@ -34,6 +35,7 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Header />
+      <AddressBar />
       
       <section className="relative bg-gradient-to-br from-white via-primary/5 to-white overflow-hidden">
         <div className="absolute inset-0 opacity-30">

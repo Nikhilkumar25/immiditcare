@@ -1,19 +1,11 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Menu, X, MapPin, Bell, User, ChevronDown, Zap } from 'lucide-react';
+import { Menu, X, Bell, User, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { savedAddresses } from '@/lib/data';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 
 export function Header() {
   const [location] = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const currentAddress = savedAddresses[0];
 
   const isActive = (path: string) => location === path;
 
@@ -32,30 +24,6 @@ export function Header() {
                 </span>
               </div>
             </Link>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button 
-                  className="hidden md:flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900 transition-colors"
-                  data-testid="button-location"
-                >
-                  <MapPin className="w-4 h-4 text-primary" />
-                  <span className="max-w-[200px] truncate">{currentAddress.label}</span>
-                  <ChevronDown className="w-4 h-4" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-72">
-                {savedAddresses.map(addr => (
-                  <DropdownMenuItem key={addr.id} className="flex flex-col items-start gap-1 py-3">
-                    <span className="font-medium">{addr.label}</span>
-                    <span className="text-xs text-muted-foreground">{addr.full}</span>
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuItem className="text-primary font-medium">
-                  + Add new address
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
           </div>
 
           <nav className="hidden md:flex items-center gap-1">

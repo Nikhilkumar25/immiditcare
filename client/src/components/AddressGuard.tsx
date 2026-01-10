@@ -1,0 +1,58 @@
+import { useEffect, useState } from 'react';
+import { useLocation } from 'wouter';
+import { useAuth } from '@/lib/auth-context';
+import { useAddress } from '@/lib/address-context';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
+import { AddressManager } from './AddressManager';
+import { MapPin } from 'lucide-react';
+
+interface AddressGuardProps {
+  children: React.ReactNode;
+}
+
+export function AddressGuard({ children }: AddressGuardProps) {
+  const { user } = useAuth();
+  const { addresses, isReady } = useAddress();
+  const [location] = useLocation();
+  const [showAddressPrompt, setShowAddressPrompt] = useState(false);
+
+  useEffect(() => {
+    if (!user || !isReady) return;
+
+    // Check if user is on a booking flow page
+    const isBookingFlow = location.startsWith('/book/') || location === '/instant-help';
+    
+    if (isBookingFlow && addresses.length === 0) {
+      setShowAddressPrompt(true);
+    }
+  }, [user, isReady, addresses, location]);
+
+  if (!user || !isReady) {
+    return <>{children}</>;
+  }
+
+  return (
+    <>
+      {children}
+      
+      <Dialog open={showAddressPrompt} onOpenChange={setShowAddressPrompt}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <div className="flex items-center gap-3 mb-2">
+              <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+                <MapPin className="w-6 h-6 text-primary" />
+              </div>
+              <div>
+                <DialogTitle>Add Delivery Address</DialogTitle>
+                <DialogDescription>
+                  Please add an address to continue booking
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+          <AddressManager />
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
