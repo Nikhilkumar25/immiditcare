@@ -1,22 +1,26 @@
 import { useState } from 'react';
-import { Zap, ArrowRight, Loader2, LogOut } from 'lucide-react';
+import { useLocation } from 'wouter';
+import { Zap, ArrowRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/lib/auth-context';
 import { supabase } from '@/lib/supabase';
 
+const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
 export default function CompleteProfile() {
-  const { user, signOut } = useAuth();
+  const { user, refreshProfile } = useAuth();
+  const [, navigate] = useLocation();
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [gender, setGender] = useState('');
+  const [bloodGroup, setBloodGroup] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
-  console.log('CompleteProfile rendering, user:', user);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,16 +36,21 @@ export default function CompleteProfile() {
     try {
       const { error } = await supabase
         .from('profiles')
-        .update({
+        .upsert({
+          id: user?.id,
+          phone: user?.phone,
           name: name.trim(),
           age: age ? parseInt(age) : null,
           gender: gender || null,
-        })
-        .eq('id', user?.id);
+          blood_group: bloodGroup || null,
+        });
 
       if (error) throw error;
       
-      window.location.reload();
+      if (refreshProfile) {
+        await refreshProfile();
+      }
+      navigate('/');
     } catch (err: any) {
       setError(err.message || 'Failed to update profile');
     } finally {
@@ -51,10 +60,6 @@ export default function CompleteProfile() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary/5 via-white to-accent/5 flex items-center justify-center p-4">
-      {/* Debug indicator */}
-      <div className="fixed top-0 left-0 bg-green-600 text-white px-4 py-2 text-xs z-50">
-        CompleteProfile Mounted - User: {user?.phone || user?.id?.slice(0, 8)}
-      </div>
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl gradient-primary mb-4">
@@ -94,7 +99,7 @@ export default function CompleteProfile() {
             </div>
 
             <div>
-              <Label htmlFor="age">Age (optional)</Label>
+              <Label htmlFor="age">Age</Label>
               <Input
                 id="age"
                 type="number"
@@ -109,8 +114,8 @@ export default function CompleteProfile() {
             </div>
 
             <div>
-              <Label>Gender (optional)</Label>
-              <RadioGroup value={gender} onValueChange={setGender} className="mt-2">
+              <Label>Gender</Label>
+              <RadioGroup value={gender} onValueChange={setGender} className="mt-2 flex gap-4">
                 <div className="flex items-center space-x-2">
                   <RadioGroupItem value="male" id="male" />
                   <Label htmlFor="male" className="font-normal">Male</Label>
@@ -124,6 +129,22 @@ export default function CompleteProfile() {
                   <Label htmlFor="other" className="font-normal">Other</Label>
                 </div>
               </RadioGroup>
+            </div>
+
+            <div>
+              <Label htmlFor="blood-group">Blood Group</Label>
+              <Select value={bloodGroup} onValueChange={setBloodGroup}>
+                <SelectTrigger className="mt-1.5" data-testid="select-blood-group">
+                  <SelectValue placeholder="Select blood group" />
+                </SelectTrigger>
+                <SelectContent>
+                  {bloodGroups.map((bg) => (
+                    <SelectItem key={bg} value={bg}>
+                      {bg}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {error && (
@@ -145,16 +166,14 @@ export default function CompleteProfile() {
               )}
             </Button>
 
-            <Button
+            <button
               type="button"
-              variant="ghost"
-              className="w-full"
-              onClick={signOut}
-              data-testid="button-sign-out"
+              onClick={() => navigate('/')}
+              className="w-full text-sm text-gray-500 hover:text-gray-700"
+              data-testid="button-skip"
             >
-              <LogOut className="w-4 h-4 mr-2" />
-              Sign out
-            </Button>
+              Skip for now
+            </button>
           </form>
         </Card>
       </div>

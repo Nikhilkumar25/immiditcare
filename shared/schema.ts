@@ -10,6 +10,7 @@ export const profiles = pgTable("profiles", {
   email: text("email"),
   age: integer("age"),
   gender: text("gender"),
+  bloodGroup: text("blood_group"),
   role: text("role").notNull().default("user"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

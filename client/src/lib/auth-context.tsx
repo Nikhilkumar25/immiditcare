@@ -48,6 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           role: data.role,
           age: data.age,
           gender: data.gender,
+          bloodGroup: data.blood_group,
           createdAt: new Date(data.created_at),
         });
       }
