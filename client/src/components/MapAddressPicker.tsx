@@ -1,10 +1,22 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
-import Map, { Marker, NavigationControl, GeolocateControl, MapLayerMouseEvent, MarkerDragEvent, GeolocateResultEvent } from 'react-map-gl/mapbox';
-import { Search, MapPin, Loader2, Navigation } from 'lucide-react';
-import { Input } from './ui/input';
-import { Button } from './ui/button';
-import { Card } from './ui/card';
-import 'mapbox-gl/dist/mapbox-gl.css';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from 'react-leaflet';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Loader2, Search, Navigation, MapPin } from 'lucide-react';
+import { searchAddress, reverseGeocode, type ParsedAddress } from '@/lib/nominatim';
+
+import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
+import markerIcon from 'leaflet/dist/images/marker-icon.png';
+import markerShadow from 'leaflet/dist/images/marker-shadow.png';
+
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: markerIcon2x,
+  iconUrl: markerIcon,
+  shadowUrl: markerShadow,
+});
 
 interface MapAddressPickerProps {
   onLocationSelect: (location: {
@@ -19,70 +31,101 @@ interface MapAddressPickerProps {
   initialLng?: number;
 }
 
-interface GeocodingFeature {
-  place_name: string;
-  center: [number, number];
-  context?: Array<{ id: string; text: string }>;
-  properties?: {
-    address?: string;
+function DraggableMarker({ 
+  position, 
+  onPositionChange 
+}: { 
+  position: [number, number]; 
+  onPositionChange: (lat: number, lng: number) => void;
+}) {
+  const markerRef = useRef<L.Marker>(null);
+
+  const eventHandlers = {
+    dragend() {
+      const marker = markerRef.current;
+      if (marker) {
+        const { lat, lng } = marker.getLatLng();
+        onPositionChange(lat, lng);
+      }
+    },
   };
-  text: string;
+
+  return (
+    <Marker
+      draggable
+      eventHandlers={eventHandlers}
+      position={position}
+      ref={markerRef}
+    />
+  );
 }
 
-const MAPBOX_TOKEN = (import.meta.env.VITE_MAPBOX_TOKEN as string) || '';
-const DEFAULT_CENTER = { lat: 28.6139, lng: 77.2090 }; // Delhi
+function MapClickHandler({ onMapClick }: { onMapClick: (lat: number, lng: number) => void }) {
+  useMapEvents({
+    click(e) {
+      onMapClick(e.latlng.lat, e.latlng.lng);
+    },
+  });
+  return null;
+}
+
+function RecenterMap({ lat, lng }: { lat: number; lng: number }) {
+  const map = useMap();
+  const prevPositionRef = useRef({ lat, lng });
+  
+  useEffect(() => {
+    if (prevPositionRef.current.lat !== lat || prevPositionRef.current.lng !== lng) {
+      map.setView([lat, lng], map.getZoom());
+      prevPositionRef.current = { lat, lng };
+    }
+  }, [lat, lng, map]);
+  
+  return null;
+}
+
+const DEFAULT_CENTER = { lat: 28.6139, lng: 77.2090 };
 
 export function MapAddressPicker({ onLocationSelect, initialLat, initialLng }: MapAddressPickerProps) {
-  const [viewport, setViewport] = useState({
-    latitude: initialLat || DEFAULT_CENTER.lat,
-    longitude: initialLng || DEFAULT_CENTER.lng,
-    zoom: 14,
-  });
-  
-  const [markerPosition, setMarkerPosition] = useState({
-    latitude: initialLat || DEFAULT_CENTER.lat,
-    longitude: initialLng || DEFAULT_CENTER.lng,
-  });
-
+  const [markerPosition, setMarkerPosition] = useState<[number, number]>([
+    initialLat || DEFAULT_CENTER.lat,
+    initialLng || DEFAULT_CENTER.lng
+  ]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<GeocodingFeature[]>([]);
+  const [searchResults, setSearchResults] = useState<ParsedAddress[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [isGeolocating, setIsGeolocating] = useState(false);
   const [isReverseGeocoding, setIsReverseGeocoding] = useState(false);
-  const searchTimeoutRef = useRef<NodeJS.Timeout>();
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Search for addresses using Mapbox Geocoding API
-  const searchAddress = useCallback(async (query: string) => {
-    if (!query.trim() || !MAPBOX_TOKEN) return;
-
-    setIsSearching(true);
-    try {
-      const response = await fetch(
-        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?` +
-        `access_token=${MAPBOX_TOKEN}&` +
-        `country=IN&` +
-        `limit=5&` +
-        `autocomplete=true`
-      );
-      const data = await response.json();
-      setSearchResults(data.features || []);
-    } catch (error) {
-      console.error('Geocoding error:', error);
-      setSearchResults([]);
-    } finally {
-      setIsSearching(false);
+  const handlePositionChange = useCallback(async (lat: number, lng: number) => {
+    setMarkerPosition([lat, lng]);
+    setIsReverseGeocoding(true);
+    const result = await reverseGeocode(lat, lng);
+    setIsReverseGeocoding(false);
+    if (result) {
+      onLocationSelect({
+        lat: result.latitude,
+        lng: result.longitude,
+        address: result.full,
+        city: result.city,
+        state: result.state,
+        pincode: result.pincode,
+      });
     }
-  }, []);
+  }, [onLocationSelect]);
 
-  // Debounced search
   useEffect(() => {
     if (searchTimeoutRef.current) {
       clearTimeout(searchTimeoutRef.current);
     }
 
     if (searchQuery.length > 2) {
-      searchTimeoutRef.current = setTimeout(() => {
-        searchAddress(searchQuery);
-      }, 300);
+      searchTimeoutRef.current = setTimeout(async () => {
+        setIsSearching(true);
+        const results = await searchAddress(searchQuery);
+        setSearchResults(results);
+        setIsSearching(false);
+      }, 500);
     } else {
       setSearchResults([]);
     }
@@ -92,126 +135,114 @@ export function MapAddressPicker({ onLocationSelect, initialLat, initialLng }: M
         clearTimeout(searchTimeoutRef.current);
       }
     };
-  }, [searchQuery, searchAddress]);
+  }, [searchQuery]);
 
-  // Reverse geocoding to get address from coordinates
-  const reverseGeocode = useCallback(async (lat: number, lng: number) => {
-    if (!MAPBOX_TOKEN) return;
-
-    setIsReverseGeocoding(true);
-    try {
-      const response = await fetch(
-        `https://api.mapbox.com/geocoding/v5/mapbox.places/${lng},${lat}.json?` +
-        `access_token=${MAPBOX_TOKEN}&` +
-        `country=IN`
-      );
-      const data = await response.json();
-      
-      if (data.features && data.features.length > 0) {
-        const feature = data.features[0];
-        const context = feature.context || [];
-        
-        // Extract address components
-        const cityObj = context.find((c: any) => c.id.startsWith('place'));
-        const stateObj = context.find((c: any) => c.id.startsWith('region'));
-        const postcodeObj = context.find((c: any) => c.id.startsWith('postcode'));
-        
-        onLocationSelect({
-          lat,
-          lng,
-          address: feature.place_name,
-          city: cityObj?.text || '',
-          state: stateObj?.text || '',
-          pincode: postcodeObj?.text || '',
-        });
-      }
-    } catch (error) {
-      console.error('Reverse geocoding error:', error);
-    } finally {
-      setIsReverseGeocoding(false);
-    }
-  }, [onLocationSelect]);
-
-  // Handle search result selection
-  const handleSelectResult = (result: GeocodingFeature) => {
-    const [lng, lat] = result.center;
-    setViewport({
-      latitude: lat,
-      longitude: lng,
-      zoom: 16,
-    });
-    setMarkerPosition({ latitude: lat, longitude: lng });
-    setSearchQuery('');
+  const handleSelectSearchResult = (result: ParsedAddress) => {
+    setMarkerPosition([result.latitude, result.longitude]);
     setSearchResults([]);
-    reverseGeocode(lat, lng);
+    setSearchQuery('');
+    onLocationSelect({
+      lat: result.latitude,
+      lng: result.longitude,
+      address: result.full,
+      city: result.city,
+      state: result.state,
+      pincode: result.pincode,
+    });
   };
 
-  // Handle map click to place marker
-  const handleMapClick = useCallback((event: MapLayerMouseEvent) => {
-    const { lngLat } = event;
-    setMarkerPosition({
-      latitude: lngLat.lat,
-      longitude: lngLat.lng,
-    });
-    reverseGeocode(lngLat.lat, lngLat.lng);
-  }, [reverseGeocode]);
+  const handleGetCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      alert('Geolocation is not supported by your browser');
+      return;
+    }
 
-  // Handle marker drag
-  const handleMarkerDrag = useCallback((event: MarkerDragEvent) => {
-    const { lngLat } = event;
-    setMarkerPosition({
-      latitude: lngLat.lat,
-      longitude: lngLat.lng,
-    });
-  }, []);
-
-  const handleMarkerDragEnd = useCallback((event: MarkerDragEvent) => {
-    const { lngLat } = event;
-    reverseGeocode(lngLat.lat, lngLat.lng);
-  }, [reverseGeocode]);
-
-  if (!MAPBOX_TOKEN) {
-    return (
-      <Card className="p-6 text-center">
-        <MapPin className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-        <p className="text-gray-600">Map functionality requires a Mapbox token.</p>
-        <p className="text-sm text-gray-500 mt-2">Please add VITE_MAPBOX_TOKEN to environment variables.</p>
-      </Card>
+    setIsGeolocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const { latitude, longitude } = position.coords;
+        setMarkerPosition([latitude, longitude]);
+        setIsReverseGeocoding(true);
+        const result = await reverseGeocode(latitude, longitude);
+        setIsReverseGeocoding(false);
+        setIsGeolocating(false);
+        if (result) {
+          onLocationSelect({
+            lat: result.latitude,
+            lng: result.longitude,
+            address: result.full,
+            city: result.city,
+            state: result.state,
+            pincode: result.pincode,
+          });
+        }
+      },
+      (error) => {
+        setIsGeolocating(false);
+        console.error('Geolocation error:', error);
+        alert('Unable to get your location. Please enable location access or search for your address.');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
     );
-  }
+  };
+
+  useEffect(() => {
+    if (initialLat && initialLng) {
+      handlePositionChange(initialLat, initialLng);
+    }
+  }, []);
 
   return (
     <div className="space-y-3">
-      {/* Search Bar */}
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-        <Input
-          type="text"
-          placeholder="Search for an address..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="pl-10"
-          data-testid="input-map-search"
-        />
-        {isSearching && (
-          <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-gray-400" />
-        )}
-        
-        {/* Search Results Dropdown */}
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <Input
+              type="text"
+              placeholder="Search for an address..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10"
+              data-testid="input-map-search"
+            />
+            {isSearching && (
+              <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-gray-400" />
+            )}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleGetCurrentLocation}
+            disabled={isGeolocating}
+            data-testid="btn-current-location"
+          >
+            {isGeolocating ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Navigation className="h-4 w-4" />
+            )}
+          </Button>
+        </div>
+
         {searchResults.length > 0 && (
-          <Card className="absolute top-full mt-1 w-full z-10 max-h-60 overflow-y-auto">
+          <Card className="absolute top-full mt-1 w-full z-[1000] max-h-60 overflow-y-auto">
             {searchResults.map((result, index) => (
               <button
                 key={index}
                 className="w-full text-left px-4 py-3 hover:bg-gray-50 border-b last:border-b-0 transition-colors"
-                onClick={() => handleSelectResult(result)}
+                onClick={() => handleSelectSearchResult(result)}
                 data-testid={`search-result-${index}`}
               >
                 <div className="flex items-start gap-2">
                   <MapPin className="w-4 h-4 text-primary mt-0.5 flex-shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-900 truncate">{result.text}</p>
-                    <p className="text-xs text-gray-500 truncate">{result.place_name}</p>
+                    <p className="text-sm text-gray-900 line-clamp-2">{result.full}</p>
+                    {result.city && (
+                      <p className="text-xs text-gray-500">
+                        {[result.city, result.state, result.pincode].filter(Boolean).join(', ')}
+                      </p>
+                    )}
                   </div>
                 </div>
               </button>
@@ -220,42 +251,27 @@ export function MapAddressPicker({ onLocationSelect, initialLat, initialLng }: M
         )}
       </div>
 
-      {/* Map */}
       <div className="relative rounded-lg overflow-hidden border border-gray-200" style={{ height: '400px' }}>
-        <Map
-          {...viewport}
-          onMove={(evt: any) => setViewport(evt.viewState)}
-          onClick={handleMapClick}
-          mapboxAccessToken={MAPBOX_TOKEN}
-          mapStyle="mapbox://styles/mapbox/streets-v12"
-          style={{ width: '100%', height: '100%' }}
+        <MapContainer
+          center={markerPosition}
+          zoom={15}
+          style={{ height: '100%', width: '100%' }}
+          scrollWheelZoom={true}
         >
-          <NavigationControl position="top-right" />
-          <GeolocateControl
-            position="top-right"
-            trackUserLocation
-            onGeolocate={(e: GeolocateResultEvent) => {
-              const { latitude, longitude } = e.coords;
-              setMarkerPosition({ latitude, longitude });
-              reverseGeocode(latitude, longitude);
-            }}
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
-          
-          <Marker
-            latitude={markerPosition.latitude}
-            longitude={markerPosition.longitude}
-            draggable
-            onDrag={handleMarkerDrag}
-            onDragEnd={handleMarkerDragEnd}
-          >
-            <div className="relative">
-              <MapPin className="w-8 h-8 text-red-500 fill-red-500/20 drop-shadow-lg" />
-            </div>
-          </Marker>
-        </Map>
-
+          <DraggableMarker
+            position={markerPosition}
+            onPositionChange={handlePositionChange}
+          />
+          <MapClickHandler onMapClick={handlePositionChange} />
+          <RecenterMap lat={markerPosition[0]} lng={markerPosition[1]} />
+        </MapContainer>
+        
         {isReverseGeocoding && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2">
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2 z-[1000]">
             <Loader2 className="w-4 h-4 animate-spin" />
             <span className="text-sm">Fetching address...</span>
           </div>

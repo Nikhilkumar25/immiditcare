@@ -58,15 +58,15 @@ Preferred communication style: Simple, everyday language.
 - Schema managed through Drizzle ORM migrations
 - Tables mirror Supabase structure for dual-access pattern
 
-### Mapbox Maps
-- Interactive map-based address selection with drag-and-drop markers
-- Geocoding API for address search and reverse geocoding
-- Environment variable: `VITE_MAPBOX_TOKEN` (100k free requests/month at account.mapbox.com)
-- Lazy-loaded to prevent SSR issues with `window` object dependencies
+### OpenStreetMap + Nominatim
+- Interactive map-based address selection with drag-and-drop markers using OpenStreetMap tiles
+- Nominatim API for geocoding and reverse geocoding (free, no API key required)
+- Built-in rate limiting (1 request/second) and caching for Nominatim compliance
+- Lazy-loaded to prevent SSR issues with Leaflet dependencies
 
 ### Third-Party Libraries
 - `@supabase/supabase-js`: Client-side Supabase SDK
-- `react-map-gl` & `mapbox-gl`: Map components for address selection
+- `react-leaflet` & `leaflet`: Map components for address selection with OpenStreetMap
 - `canvas-confetti`: Booking confirmation animations
 - `date-fns`: Date formatting and manipulation
 - `react-day-picker`: Calendar component for date selection

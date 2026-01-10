@@ -1,5 +1,5 @@
 import { useState, lazy, Suspense } from 'react';
-import { MapPin, Plus, Edit, Trash2, Check, Loader2, Map as MapIcon, FormInput, AlertCircle } from 'lucide-react';
+import { MapPin, Plus, Edit, Trash2, Check, Loader2, Map as MapIcon, FormInput } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -7,7 +7,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useAuth } from '@/lib/auth-context';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabaseApi } from '@/lib/supabase-api';
@@ -245,15 +244,6 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
               </TabsList>
 
               <TabsContent value="map" className="mt-0">
-                {!import.meta.env.VITE_MAPBOX_TOKEN && (
-                  <Alert className="mb-4">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertDescription>
-                      Map functionality requires a Mapbox access token. Please add <code className="bg-gray-100 px-1 py-0.5 rounded text-xs">VITE_MAPBOX_TOKEN</code> to your environment variables.
-                      Get a free token at <a href="https://account.mapbox.com" target="_blank" rel="noopener noreferrer" className="text-primary underline">account.mapbox.com</a> (100k requests/month free).
-                    </AlertDescription>
-                  </Alert>
-                )}
                 <Suspense fallback={
                   <div className="flex items-center justify-center h-96">
                     <Loader2 className="w-8 h-8 animate-spin text-primary" />
