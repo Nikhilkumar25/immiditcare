@@ -166,15 +166,15 @@ export default function Profile() {
               <Label>Gender</Label>
               <RadioGroup value={gender} onValueChange={setGender} className="mt-2 flex gap-4">
                 <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="male" id="male" />
+                  <RadioGroupItem value="Male" id="male" />
                   <Label htmlFor="male" className="font-normal">Male</Label>
                 </div>
                 <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="female" id="female" />
+                  <RadioGroupItem value="Female" id="female" />
                   <Label htmlFor="female" className="font-normal">Female</Label>
                 </div>
                 <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="other" id="other" />
+                  <RadioGroupItem value="Other" id="other" />
                   <Label htmlFor="other" className="font-normal">Other</Label>
                 </div>
               </RadioGroup>
