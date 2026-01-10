@@ -225,18 +225,19 @@ export const supabaseApi = {
     return (data || []).map(toCamelCase);
   },
 
-  createServiceableArea: async (areaData: { name: string; geometry: any; active?: boolean; createdBy?: string }): Promise<any> => {
-    const response = await fetch('/api/admin/serviceable-areas', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(areaData),
+  createServiceableArea: async (areaData: { name: string; geometry: any; city?: string }): Promise<any> => {
+    // Call Supabase RPC directly - it handles GeoJSON-to-PostGIS conversion and sets created_by via auth.uid()
+    const { data, error } = await supabase.rpc('admin_create_serviceable_area', {
+      p_name: areaData.name,
+      p_polygon: areaData.geometry,
+      p_city: areaData.city || null,
     });
-    if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || 'Failed to create serviceable area');
+    
+    if (error) {
+      throw new Error(error.message || 'Failed to create serviceable area');
     }
-    const data = await response.json();
-    return toCamelCase(data);
+    
+    return data;
   },
 
   updateServiceableArea: async (id: string, updates: { name?: string; geometry?: any; active?: boolean }): Promise<any> => {

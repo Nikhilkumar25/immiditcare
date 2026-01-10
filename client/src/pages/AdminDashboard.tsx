@@ -140,8 +140,8 @@ export default function AdminDashboard() {
 
   // Service Areas mutations
   const createAreaMutation = useMutation({
-    mutationFn: (data: { name: string; geometry: any }) => 
-      supabaseApi.createServiceableArea({ ...data, createdBy: user?.id }),
+    mutationFn: (data: { name: string; geometry: any; city?: string }) => 
+      supabaseApi.createServiceableArea(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-serviceable-areas'] });
       toast({ title: 'Success', description: 'Serviceable area created successfully' });
@@ -178,11 +178,11 @@ export default function AdminDashboard() {
     },
   });
 
-  const handleCreateArea = async (data: { name: string; geometry: any }) => {
+  const handleCreateArea = async (data: { name: string; geometry: any; city?: string }) => {
     await createAreaMutation.mutateAsync(data);
   };
 
-  const handleUpdateArea = async (data: { name: string; geometry: any }) => {
+  const handleUpdateArea = async (data: { name: string; geometry: any; city?: string }) => {
     if (selectedArea) {
       await updateAreaMutation.mutateAsync({ id: selectedArea.id, updates: data });
     }
