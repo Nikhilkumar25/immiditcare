@@ -62,3 +62,36 @@ Preferred communication style: Simple, everyday language.
 - `date-fns`: Date formatting and manipulation
 - `react-day-picker`: Calendar component for date selection
 - `embla-carousel-react`: Service carousel functionality
+
+## Security & Production Readiness
+
+### Current MVP Limitations (January 2026)
+**IMPORTANT:** This MVP is for development/demo purposes. Before production deployment:
+
+1. **Authentication & Authorization**
+   - Admin endpoints (`/api/admin/*`) lack authentication middleware
+   - Booking status updates (`PATCH /api/bookings/:id`) need ownership verification
+   - Add session-based authentication to protect admin routes
+   - Implement role-based access control (RBAC) middleware
+
+2. **Schema Alignment**
+   - Some Drizzle schema fields don't match Supabase table structure
+   - Seed script (server/seed.ts) requires schema updates for proper data creation
+   - Verify all column names and types match between Drizzle and Supabase
+
+3. **Data Validation**
+   - Add server-side input validation on all endpoints
+   - Implement rate limiting for API routes
+   - Add CSRF protection for state-changing operations
+
+### Production Deployment Checklist
+- [ ] Add authentication middleware to admin routes
+- [ ] Implement proper role-based access control
+- [ ] Align Drizzle and Supabase schemas completely
+- [ ] Add comprehensive error logging and monitoring
+- [ ] Set up proper environment variable management
+- [ ] Configure CORS policies appropriately
+- [ ] Add rate limiting and DDoS protection
+- [ ] Implement proper session management
+- [ ] Add database connection pooling
+- [ ] Set up automated backups
