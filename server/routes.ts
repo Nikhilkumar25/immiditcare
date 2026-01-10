@@ -327,8 +327,7 @@ export async function registerRoutes(
       // TODO: Verify admin role before allowing access
       const { data, error } = await supabaseAdmin
         .from('nurses')
-        .select('*')
-        .order('created_at', { ascending: false });
+        .select('*');
 
       if (error) {
         console.error('Error fetching nurses:', error);
@@ -432,7 +431,7 @@ export async function registerRoutes(
     try {
       const { data, error } = await supabaseAdmin
         .from('serviceable_areas')
-        .select('id, name, active, version, created_by, created_at, updated_at')
+        .select('*')
         .order('created_at', { ascending: false });
 
       if (error) {
