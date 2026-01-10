@@ -27,6 +27,9 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
   const [formData, setFormData] = useState({
     label: '',
     full: '',
+    houseNumber: '',
+    floorNumber: '',
+    landmark: '',
     city: '',
     state: '',
     pincode: '',
@@ -82,6 +85,9 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
     setFormData({ 
       label: '', 
       full: '', 
+      houseNumber: '',
+      floorNumber: '',
+      landmark: '',
       city: '',
       state: '',
       pincode: '',
@@ -100,6 +106,9 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
     const dataToSubmit = {
       label: formData.label,
       full: formData.full,
+      houseNumber: formData.houseNumber,
+      floorNumber: formData.floorNumber,
+      landmark: formData.landmark,
       city: formData.city,
       state: formData.state,
       pincode: formData.pincode,
@@ -120,6 +129,9 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
     setFormData({
       label: address.label,
       full: address.full,
+      houseNumber: address.houseNumber || '',
+      floorNumber: address.floorNumber || '',
+      landmark: address.landmark || '',
       city: address.city || '',
       state: address.state || '',
       pincode: address.pincode || '',
@@ -187,7 +199,15 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
                     <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded">Default</span>
                   )}
                 </div>
+                {(address.houseNumber || address.floorNumber) && (
+                  <p className="text-sm text-gray-700 mt-0.5">
+                    {[address.houseNumber, address.floorNumber ? `Floor ${address.floorNumber}` : ''].filter(Boolean).join(', ')}
+                  </p>
+                )}
                 <p className="text-sm text-gray-500 mt-0.5">{address.full}</p>
+                {address.landmark && (
+                  <p className="text-xs text-gray-400 mt-0.5">Near: {address.landmark}</p>
+                )}
               </div>
             </div>
             <div className="flex gap-1">
@@ -284,6 +304,38 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
                 placeholder="Street, City, State, Pincode"
                 required
                 data-testid="input-address-full"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="houseNumber">House/Flat No.</Label>
+                <Input
+                  id="houseNumber"
+                  value={formData.houseNumber}
+                  onChange={(e) => setFormData({ ...formData, houseNumber: e.target.value })}
+                  placeholder="e.g., A-101"
+                  data-testid="input-address-house"
+                />
+              </div>
+              <div>
+                <Label htmlFor="floorNumber">Floor</Label>
+                <Input
+                  id="floorNumber"
+                  value={formData.floorNumber}
+                  onChange={(e) => setFormData({ ...formData, floorNumber: e.target.value })}
+                  placeholder="e.g., 2nd Floor"
+                  data-testid="input-address-floor"
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="landmark">Nearby Landmark</Label>
+              <Input
+                id="landmark"
+                value={formData.landmark}
+                onChange={(e) => setFormData({ ...formData, landmark: e.target.value })}
+                placeholder="e.g., Near City Mall"
+                data-testid="input-address-landmark"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">

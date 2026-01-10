@@ -89,7 +89,7 @@ export async function registerRoutes(
 
   app.post("/api/addresses", async (req, res) => {
     try {
-      const { userId, label, full, city, state, pincode, latitude, longitude, isDefault } = req.body;
+      const { userId, label, full, houseNumber, floorNumber, landmark, city, state, pincode, latitude, longitude, isDefault } = req.body;
       if (!userId || !label || !full) {
         return res.status(400).json({ error: "userId, label, and full are required" });
       }
@@ -100,6 +100,9 @@ export async function registerRoutes(
           user_id: userId,
           label,
           full,
+          house_number: houseNumber || null,
+          floor_number: floorNumber || null,
+          landmark: landmark || null,
           city: city || null,
           state: state || null,
           pincode: pincode || null,
@@ -122,11 +125,14 @@ export async function registerRoutes(
 
   app.put("/api/addresses/:id", async (req, res) => {
     try {
-      const { label, full, city, state, pincode, latitude, longitude, isDefault } = req.body;
+      const { label, full, houseNumber, floorNumber, landmark, city, state, pincode, latitude, longitude, isDefault } = req.body;
       
       const updateData: any = {};
       if (label !== undefined) updateData.label = label;
       if (full !== undefined) updateData.full = full;
+      if (houseNumber !== undefined) updateData.house_number = houseNumber || null;
+      if (floorNumber !== undefined) updateData.floor_number = floorNumber || null;
+      if (landmark !== undefined) updateData.landmark = landmark || null;
       if (city !== undefined) updateData.city = city || null;
       if (state !== undefined) updateData.state = state || null;
       if (pincode !== undefined) updateData.pincode = pincode || null;
