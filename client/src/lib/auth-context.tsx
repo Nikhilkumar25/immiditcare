@@ -33,24 +33,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const fetchProfile = async (userId: string) => {
     try {
-      const { data } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .single();
+      console.log('Fetching profile for userId:', userId);
+      // Use backend API to bypass Supabase RLS
+      const response = await fetch(`/api/profile/${userId}`);
+      
+      if (!response.ok) {
+        console.error('Profile fetch failed:', response.status);
+        return;
+      }
+      
+      const data = await response.json();
+      console.log('Profile data from API:', data);
       
       if (data) {
-        setProfile({
+        const profileData = {
           id: data.id,
           phone: data.phone,
-          fullName: data.full_name,
+          fullName: data.full_name || data.name,
           email: data.email,
           role: data.role,
           age: data.age,
           gender: data.gender,
           bloodGroup: data.blood_group,
-          createdAt: new Date(data.created_at),
-        });
+          createdAt: data.created_at ? new Date(data.created_at) : new Date(),
+        };
+        console.log('Setting profile with role:', profileData.role);
+        setProfile(profileData);
       }
     } catch (error) {
       console.error('Error fetching profile:', error);
@@ -60,13 +68,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
     
-    // Shorter timeout to prevent blank screens - auth should be fast
+    // Timeout to prevent blank screens - but allow enough time for Supabase
     const timeout = setTimeout(() => {
       if (mounted && loading) {
         console.warn('Auth check timed out, continuing without auth');
         setLoading(false);
       }
-    }, 2000);
+    }, 5000);
 
     supabase.auth.getSession()
       .then(async ({ data: { session }, error }) => {

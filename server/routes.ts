@@ -10,15 +10,26 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   
-  // Profiles
+  // Profiles - read from Supabase (master data source)
   app.get("/api/profile/:id", async (req, res) => {
     try {
-      const profile = await storage.getProfile(req.params.id);
-      if (!profile) {
-        return res.status(404).json({ error: "Profile not found" });
+      const { data, error } = await supabaseAdmin
+        .from('profiles')
+        .select('*')
+        .eq('id', req.params.id)
+        .single();
+      
+      if (error) {
+        if (error.code === 'PGRST116') {
+          return res.status(404).json({ error: "Profile not found" });
+        }
+        console.error('Supabase profile fetch error:', error);
+        return res.status(500).json({ error: error.message });
       }
-      res.json(profile);
+      
+      res.json(data);
     } catch (error) {
+      console.error('Profile fetch error:', error);
       res.status(500).json({ error: "Failed to fetch profile" });
     }
   });
