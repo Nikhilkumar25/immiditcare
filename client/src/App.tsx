@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BookingProvider } from "@/lib/booking-context";
+import { AuthProvider, useAuth } from "@/lib/auth-context";
 import Home from "@/pages/Home";
 import BookService from "@/pages/BookService";
 import BookingConfirmed from "@/pages/BookingConfirmed";
@@ -11,7 +12,9 @@ import MyBookings from "@/pages/MyBookings";
 import NurseDashboard from "@/pages/NurseDashboard";
 import AdminDashboard from "@/pages/AdminDashboard";
 import InstantHelp from "@/pages/InstantHelp";
+import Login from "@/pages/Login";
 import NotFound from "@/pages/not-found";
+import { Loader2 } from "lucide-react";
 
 function Router() {
   return (
@@ -28,14 +31,36 @@ function Router() {
   );
 }
 
+function AppContent() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Login />;
+  }
+
+  return (
+    <BookingProvider>
+      <Router />
+    </BookingProvider>
+  );
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <BookingProvider>
+        <AuthProvider>
           <Toaster />
-          <Router />
-        </BookingProvider>
+          <AppContent />
+        </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );
