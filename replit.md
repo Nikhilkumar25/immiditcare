@@ -55,9 +55,13 @@ Preferred communication style: Simple, everyday language.
 - Prescription upload support
 - Real-time nurse matching for instant help
 - Admin dashboard with booking, nurse, and service area management
-- **Nurse Onboarding System**: 3-step application form with personal details, qualifications, and document upload
-  - Admin approval workflow in dashboard (pending applications section with approve/reject buttons)
-  - Automatic profile role update upon approval
+- **Nurse Onboarding System**: Admin-controlled nurse registration workflow
+  - Public 4-step application form (`/nurse/apply`): personal details, qualifications, location/experience, document upload
+  - `nurse_applications` table stores all submitted applications separately from approved nurses
+  - Admin dashboard "Applications" tab: review, approve, or reject with reasons
+  - Approval creates nurse profile via `/api/admin/create-nurse-from-application`
+  - Dedicated nurse login (`/nurse/login`) with phone OTP 2FA
+  - Access control: nurse dashboard only accessible to approved nurses
   - **CRITICAL**: Requires running `supabase_nurse_tables.sql` in Supabase SQL Editor before use
 - **Nurse Task Management**: Full job lifecycle with check-in, vitals recording, care notes, and completion
   - Geolocation-based check-in for visit verification

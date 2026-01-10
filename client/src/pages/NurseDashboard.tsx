@@ -314,12 +314,12 @@ export default function NurseDashboard() {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
         <Card className="max-w-md w-full p-8 text-center">
-          <Stethoscope className="w-16 h-16 text-primary mx-auto mb-4" />
+          <Stethoscope className="w-16 h-16 text-emerald-600 mx-auto mb-4" />
           <h1 className="text-2xl font-bold mb-2">Nurse Portal</h1>
-          <p className="text-gray-500 mb-6">Please login to access the nurse dashboard</p>
-          <Button onClick={() => navigate('/login')} className="w-full" data-testid="button-login">
+          <p className="text-gray-500 mb-6">Please login with your registered phone number to access the nurse dashboard</p>
+          <Button onClick={() => navigate('/nurse/login')} className="w-full bg-emerald-600 hover:bg-emerald-700" data-testid="button-login">
             <LogIn className="w-4 h-4 mr-2" />
-            Login
+            Nurse Login
           </Button>
           <div className="mt-4">
             <p className="text-sm text-gray-500 mb-2">Want to join as a nurse?</p>

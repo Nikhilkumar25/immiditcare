@@ -139,14 +139,67 @@ export default function AdminDashboard() {
   });
 
   // Nurse applications query
-  const { data: pendingApplications = [], isLoading: applicationsLoading, refetch: refetchApplications } = useQuery({
-    queryKey: ['admin-nurse-applications'],
+  const [applicationFilter, setApplicationFilter] = useState<'pending' | 'approved' | 'rejected' | 'all'>('pending');
+  const { data: nurseApplications = [], isLoading: applicationsLoading, refetch: refetchApplications } = useQuery({
+    queryKey: ['admin-nurse-applications', applicationFilter],
     queryFn: async () => {
-      const res = await fetch('/api/admin/nurse-applications?status=pending');
+      const url = applicationFilter === 'all' 
+        ? '/api/admin/applications' 
+        : `/api/admin/applications?status=${applicationFilter}`;
+      const res = await fetch(url);
       if (!res.ok) throw new Error('Failed to fetch applications');
       return res.json();
     },
     enabled: profile?.role === 'admin',
+  });
+
+  // Application review state
+  const [selectedApplication, setSelectedApplication] = useState<any>(null);
+  const [applicationDialogOpen, setApplicationDialogOpen] = useState(false);
+  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [createNurseDialogOpen, setCreateNurseDialogOpen] = useState(false);
+
+  // Application mutations
+  const updateApplicationMutation = useMutation({
+    mutationFn: async ({ id, status, rejectionReason }: { id: string; status: string; rejectionReason?: string }) => {
+      const res = await fetch(`/api/admin/applications/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, rejectionReason, reviewedBy: user?.id }),
+      });
+      if (!res.ok) throw new Error('Failed to update application');
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-nurse-applications'] });
+      toast({ title: 'Success', description: 'Application updated' });
+    },
+    onError: (error: any) => {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    },
+  });
+
+  const createNurseMutation = useMutation({
+    mutationFn: async ({ applicationId, nurseData }: { applicationId: string; nurseData: any }) => {
+      const res = await fetch('/api/admin/create-nurse-from-application', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ applicationId, nurseData }),
+      });
+      if (!res.ok) throw new Error('Failed to create nurse');
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-nurse-applications'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-nurses'] });
+      toast({ title: 'Success', description: 'Nurse profile created successfully' });
+      setCreateNurseDialogOpen(false);
+      setSelectedApplication(null);
+    },
+    onError: (error: any) => {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    },
   });
 
   // Nurse status update mutation
@@ -286,6 +339,7 @@ export default function AdminDashboard() {
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="bookings">Bookings</TabsTrigger>
             <TabsTrigger value="nurses">Nurses</TabsTrigger>
+            <TabsTrigger value="applications">Applications</TabsTrigger>
             <TabsTrigger value="services">Services</TabsTrigger>
             <TabsTrigger value="areas">Service Areas</TabsTrigger>
           </TabsList>
@@ -440,12 +494,12 @@ export default function AdminDashboard() {
                     <Loader2 className="w-6 h-6 animate-spin text-primary" />
                   </div>
                 </Card>
-              ) : pendingApplications.length > 0 && (
+              ) : nurseApplications.length > 0 && (
                 <Card className="p-5 border-amber-200 bg-amber-50/30">
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
                       <AlertTriangle className="w-5 h-5 text-amber-600" />
-                      <h3 className="font-semibold text-gray-900">Pending Applications ({pendingApplications.length})</h3>
+                      <h3 className="font-semibold text-gray-900">Pending Applications ({nurseApplications.length})</h3>
                     </div>
                   </div>
                   <Table>
@@ -461,7 +515,7 @@ export default function AdminDashboard() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {pendingApplications.map((nurse: any) => (
+                      {nurseApplications.map((nurse: any) => (
                         <TableRow key={nurse.id}>
                           <TableCell className="font-medium">{nurse.name}</TableCell>
                           <TableCell>{nurse.phone}</TableCell>
@@ -574,6 +628,292 @@ export default function AdminDashboard() {
                 </Card>
               )}
             </div>
+          </TabsContent>
+
+          <TabsContent value="applications">
+            <Card className="p-5">
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h3 className="font-semibold text-gray-900">Nurse Applications</h3>
+                  <p className="text-sm text-gray-500 mt-1">Review and approve nurse applications</p>
+                </div>
+                <div className="flex gap-2">
+                  {(['pending', 'approved', 'rejected', 'all'] as const).map((status) => (
+                    <Button
+                      key={status}
+                      variant={applicationFilter === status ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => setApplicationFilter(status)}
+                      data-testid={`filter-${status}`}
+                    >
+                      {status.charAt(0).toUpperCase() + status.slice(1)}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              {applicationsLoading ? (
+                <div className="flex justify-center py-12">
+                  <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                </div>
+              ) : nurseApplications.length === 0 ? (
+                <div className="text-center py-12">
+                  <FileText className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+                  <p className="text-gray-500">No {applicationFilter === 'all' ? '' : applicationFilter} applications found</p>
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Contact</TableHead>
+                      <TableHead>Qualification</TableHead>
+                      <TableHead>Location</TableHead>
+                      <TableHead>Experience</TableHead>
+                      <TableHead>Applied</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {nurseApplications.map((app: any) => (
+                      <TableRow key={app.id}>
+                        <TableCell className="font-medium">{app.name}</TableCell>
+                        <TableCell>
+                          <div className="text-sm">
+                            <div>{app.phone}</div>
+                            <div className="text-gray-500 text-xs">{app.email}</div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="text-sm">
+                            <div>{app.qualification}</div>
+                            <div className="text-gray-500 text-xs">{app.institution}</div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="text-sm">{app.current_city}, {app.current_state}</div>
+                        </TableCell>
+                        <TableCell>{app.experience_years ? `${app.experience_years} years` : 'Fresher'}</TableCell>
+                        <TableCell className="text-sm text-gray-500">
+                          {app.created_at ? format(new Date(app.created_at), 'MMM d, yyyy') : '-'}
+                        </TableCell>
+                        <TableCell>
+                          <Badge className={cn('border-0 capitalize',
+                            app.status === 'pending' && 'bg-amber-100 text-amber-700',
+                            app.status === 'approved' && 'bg-green-100 text-green-700',
+                            app.status === 'rejected' && 'bg-red-100 text-red-700'
+                          )}>
+                            {app.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedApplication(app);
+                                setApplicationDialogOpen(true);
+                              }}
+                              data-testid={`view-application-${app.id}`}
+                            >
+                              <Eye className="w-4 h-4" />
+                            </Button>
+                            {app.status === 'pending' && (
+                              <>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-green-600 hover:text-green-700 hover:bg-green-50"
+                                  onClick={() => {
+                                    setSelectedApplication(app);
+                                    setCreateNurseDialogOpen(true);
+                                  }}
+                                  data-testid={`approve-application-${app.id}`}
+                                >
+                                  <CheckCircle2 className="w-4 h-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                  onClick={() => {
+                                    setSelectedApplication(app);
+                                    setRejectDialogOpen(true);
+                                  }}
+                                  data-testid={`reject-application-${app.id}`}
+                                >
+                                  <XCircle className="w-4 h-4" />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </Card>
+
+            {/* Application Details Dialog */}
+            <AlertDialog open={applicationDialogOpen} onOpenChange={setApplicationDialogOpen}>
+              <AlertDialogContent className="max-w-2xl">
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Application Details</AlertDialogTitle>
+                </AlertDialogHeader>
+                {selectedApplication && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <p className="text-sm text-gray-500">Full Name</p>
+                        <p className="font-medium">{selectedApplication.name}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-gray-500">Phone</p>
+                        <p className="font-medium">{selectedApplication.phone}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-gray-500">Email</p>
+                        <p className="font-medium">{selectedApplication.email}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-gray-500">Qualification</p>
+                        <p className="font-medium">{selectedApplication.qualification}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-gray-500">Institution</p>
+                        <p className="font-medium">{selectedApplication.institution}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-gray-500">Graduation Year</p>
+                        <p className="font-medium">{selectedApplication.graduation_year || '-'}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-gray-500">Current Location</p>
+                        <p className="font-medium">{selectedApplication.current_city}, {selectedApplication.current_state}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-gray-500">Experience</p>
+                        <p className="font-medium">{selectedApplication.experience_years ? `${selectedApplication.experience_years} years` : 'Fresher'}</p>
+                      </div>
+                    </div>
+                    {selectedApplication.last_employer && (
+                      <div>
+                        <p className="text-sm text-gray-500">Last Employer</p>
+                        <p className="font-medium">{selectedApplication.last_employer} ({selectedApplication.last_work_city}, {selectedApplication.last_work_state})</p>
+                      </div>
+                    )}
+                    {selectedApplication.experience_details && (
+                      <div>
+                        <p className="text-sm text-gray-500">Experience Details</p>
+                        <p className="text-sm">{selectedApplication.experience_details}</p>
+                      </div>
+                    )}
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                      <p className="text-sm text-amber-800">
+                        <strong>Note:</strong> Document uploads (Aadhaar, certificates) will be available in a future update.
+                      </p>
+                    </div>
+                  </div>
+                )}
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Close</AlertDialogCancel>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+
+            {/* Reject Dialog */}
+            <AlertDialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Reject Application</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Are you sure you want to reject this application from {selectedApplication?.name}?
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <div>
+                  <label className="text-sm font-medium">Reason for rejection (optional)</label>
+                  <Input
+                    placeholder="Enter reason..."
+                    value={rejectionReason}
+                    onChange={(e) => setRejectionReason(e.target.value)}
+                    className="mt-2"
+                    data-testid="input-rejection-reason"
+                  />
+                </div>
+                <AlertDialogFooter>
+                  <AlertDialogCancel onClick={() => setRejectionReason('')}>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    className="bg-red-600 hover:bg-red-700"
+                    onClick={() => {
+                      if (selectedApplication) {
+                        updateApplicationMutation.mutate({
+                          id: selectedApplication.id,
+                          status: 'rejected',
+                          rejectionReason,
+                        });
+                        setRejectDialogOpen(false);
+                        setRejectionReason('');
+                        setSelectedApplication(null);
+                      }
+                    }}
+                    data-testid="confirm-reject"
+                  >
+                    Reject Application
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+
+            {/* Create Nurse Profile Dialog */}
+            <AlertDialog open={createNurseDialogOpen} onOpenChange={setCreateNurseDialogOpen}>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Approve & Create Nurse Profile</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This will approve the application and create a nurse profile for {selectedApplication?.name}.
+                    The nurse will be able to receive job assignments.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <div className="space-y-3">
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <p className="text-sm"><strong>Name:</strong> {selectedApplication?.name}</p>
+                    <p className="text-sm"><strong>Phone:</strong> {selectedApplication?.phone}</p>
+                    <p className="text-sm"><strong>Location:</strong> {selectedApplication?.current_city}, {selectedApplication?.current_state}</p>
+                  </div>
+                </div>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    className="bg-green-600 hover:bg-green-700"
+                    onClick={() => {
+                      if (selectedApplication) {
+                        createNurseMutation.mutate({
+                          applicationId: selectedApplication.id,
+                          nurseData: {
+                            name: selectedApplication.name,
+                            phone: selectedApplication.phone,
+                            email: selectedApplication.email,
+                            experience: selectedApplication.experience_years ? `${selectedApplication.experience_years} years` : 'Fresher',
+                            city: selectedApplication.current_city,
+                            state: selectedApplication.current_state,
+                            pincode: selectedApplication.current_pincode,
+                          },
+                        });
+                      }
+                    }}
+                    data-testid="confirm-create-nurse"
+                  >
+                    {createNurseMutation.isPending ? (
+                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                    ) : null}
+                    Approve & Create Profile
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </TabsContent>
 
           <TabsContent value="services">
