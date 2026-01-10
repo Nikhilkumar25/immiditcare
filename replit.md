@@ -32,14 +32,16 @@ Preferred communication style: Simple, everyday language.
 
 ### Data Models
 - **profiles**: User accounts with phone, name, age, gender, blood group, role
-- **addresses**: User delivery addresses with labels and coordinates
+- **addresses**: User delivery addresses with labels, full address, city, state, pincode, coordinates (latitude/longitude)
 - **nurses**: Healthcare provider profiles with specializations and ratings
 - **bookings**: Service appointments linking users, nurses, and addresses
 - **availability**: Nurse time slot management
 
 ### Key Features
+- **Map-Based Address Picker**: Interactive Mapbox integration with search, drag-and-drop markers, reverse geocoding, and GPS location
+- **Blinkit-Style Address System**: Persistent address bar, quick switcher modal, and address guard for booking flows
 - Multi-step booking flow with date/time selection
-- Address management (CRUD operations)
+- Address management with manual fallback option
 - Prescription upload support
 - Real-time nurse matching for instant help
 - Admin dashboard with booking and nurse management
@@ -56,8 +58,15 @@ Preferred communication style: Simple, everyday language.
 - Schema managed through Drizzle ORM migrations
 - Tables mirror Supabase structure for dual-access pattern
 
+### Mapbox Maps
+- Interactive map-based address selection with drag-and-drop markers
+- Geocoding API for address search and reverse geocoding
+- Environment variable: `VITE_MAPBOX_TOKEN` (100k free requests/month at account.mapbox.com)
+- Lazy-loaded to prevent SSR issues with `window` object dependencies
+
 ### Third-Party Libraries
 - `@supabase/supabase-js`: Client-side Supabase SDK
+- `react-map-gl` & `mapbox-gl`: Map components for address selection
 - `canvas-confetti`: Booking confirmation animations
 - `date-fns`: Date formatting and manipulation
 - `react-day-picker`: Calendar component for date selection
