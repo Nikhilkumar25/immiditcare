@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, lazy, Suspense } from 'react';
 import { MapPin, Plus, Edit, Trash2, Check, Loader2, Map as MapIcon, FormInput, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,8 +12,12 @@ import { useAuth } from '@/lib/auth-context';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabaseApi } from '@/lib/supabase-api';
 import { toast } from '@/hooks/use-toast';
-import { MapAddressPicker } from './MapAddressPicker';
 import type { Address } from '@shared/schema';
+
+// Lazy load map component to avoid SSR issues with Mapbox
+const MapAddressPicker = lazy(() => 
+  import('./MapAddressPicker').then(module => ({ default: module.MapAddressPicker }))
+);
 
 export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address: Address) => void }) {
   const { user } = useAuth();
@@ -250,11 +254,17 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
                     </AlertDescription>
                   </Alert>
                 )}
-                <MapAddressPicker 
-                  onLocationSelect={handleMapLocationSelect}
-                  initialLat={formData.latitude ? parseFloat(formData.latitude) : undefined}
-                  initialLng={formData.longitude ? parseFloat(formData.longitude) : undefined}
-                />
+                <Suspense fallback={
+                  <div className="flex items-center justify-center h-96">
+                    <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                  </div>
+                }>
+                  <MapAddressPicker 
+                    onLocationSelect={handleMapLocationSelect}
+                    initialLat={formData.latitude ? parseFloat(formData.latitude) : undefined}
+                    initialLng={formData.longitude ? parseFloat(formData.longitude) : undefined}
+                  />
+                </Suspense>
               </TabsContent>
 
               <TabsContent value="manual" className="mt-0">

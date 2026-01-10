@@ -89,7 +89,7 @@ export async function registerRoutes(
 
   app.post("/api/addresses", async (req, res) => {
     try {
-      const { userId, label, full, isDefault } = req.body;
+      const { userId, label, full, city, state, pincode, latitude, longitude, isDefault } = req.body;
       if (!userId || !label || !full) {
         return res.status(400).json({ error: "userId, label, and full are required" });
       }
@@ -100,6 +100,11 @@ export async function registerRoutes(
           user_id: userId,
           label,
           full,
+          city: city || null,
+          state: state || null,
+          pincode: pincode || null,
+          latitude: latitude || null,
+          longitude: longitude || null,
           is_default: isDefault || false,
         })
         .select()
@@ -117,15 +122,21 @@ export async function registerRoutes(
 
   app.put("/api/addresses/:id", async (req, res) => {
     try {
-      const { label, full, isDefault } = req.body;
+      const { label, full, city, state, pincode, latitude, longitude, isDefault } = req.body;
+      
+      const updateData: any = {};
+      if (label !== undefined) updateData.label = label;
+      if (full !== undefined) updateData.full = full;
+      if (city !== undefined) updateData.city = city || null;
+      if (state !== undefined) updateData.state = state || null;
+      if (pincode !== undefined) updateData.pincode = pincode || null;
+      if (latitude !== undefined) updateData.latitude = latitude || null;
+      if (longitude !== undefined) updateData.longitude = longitude || null;
+      if (isDefault !== undefined) updateData.is_default = isDefault;
       
       const { data, error } = await supabaseAdmin
         .from('addresses')
-        .update({
-          label,
-          full,
-          is_default: isDefault,
-        })
+        .update(updateData)
         .eq('id', req.params.id)
         .select()
         .single();
