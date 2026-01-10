@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BookingProvider } from "@/lib/booking-context";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import Home from "@/pages/Home";
 import BookService from "@/pages/BookService";
 import BookingConfirmed from "@/pages/BookingConfirmed";
@@ -52,8 +53,11 @@ function AppContent() {
   }
 
   if (!profile?.name) {
+    console.log('Rendering CompleteProfile because no profile name');
     return <CompleteProfile />;
   }
+
+  console.log('Rendering main app with BookingProvider');
 
   return (
     <BookingProvider>
@@ -64,14 +68,16 @@ function AppContent() {
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <AuthProvider>
-          <Toaster />
-          <AppContent />
-        </AuthProvider>
-      </TooltipProvider>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <AuthProvider>
+            <Toaster />
+            <AppContent />
+          </AuthProvider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
 

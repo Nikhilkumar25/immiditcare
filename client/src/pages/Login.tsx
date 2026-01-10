@@ -15,6 +15,8 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  console.log('Login component rendering, step:', step);
+
   const formatPhone = (value: string) => {
     const digits = value.replace(/\D/g, '');
     return digits.slice(0, 10);
@@ -79,6 +81,10 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary/5 via-white to-accent/5 flex items-center justify-center p-4">
+      {/* Debug indicator */}
+      <div className="fixed top-0 left-0 bg-red-600 text-white px-4 py-2 text-xs z-50">
+        Login Mounted - Step: {step}
+      </div>
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl gradient-primary mb-4">
