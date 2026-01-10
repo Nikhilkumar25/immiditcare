@@ -33,10 +33,14 @@ Preferred communication style: Simple, everyday language.
 ### Data Models
 - **profiles**: User accounts with phone, name, age, gender, blood group, role
 - **addresses**: User delivery addresses with labels, full address, city, state, pincode, coordinates (latitude/longitude)
-- **nurses**: Healthcare provider profiles with specializations and ratings
+- **nurses**: Healthcare provider profiles with specializations, ratings, and approval status (pending/approved/rejected)
 - **bookings**: Service appointments linking users, nurses, and addresses
 - **availability**: Nurse time slot management
 - **serviceable_areas**: Geographic polygons defining service coverage zones (PostGIS with SRID 4326), managed via admin dashboard with OpenStreetMap polygon editor
+- **nurse_assignments**: Links nurses to bookings with status tracking (assigned/accepted/in_progress/completed)
+- **vital_records**: Patient vital signs recorded during visits (BP, pulse, temperature, SpO2, etc.)
+- **care_notes**: Clinical notes added by nurses during visits
+- **patient_feedback**: Post-visit ratings and comments from patients
 
 ### Key Features
 - **Map-Based Address Picker**: Interactive OpenStreetMap integration with search, drag-and-drop markers, reverse geocoding, and GPS location
@@ -51,6 +55,15 @@ Preferred communication style: Simple, everyday language.
 - Prescription upload support
 - Real-time nurse matching for instant help
 - Admin dashboard with booking, nurse, and service area management
+- **Nurse Onboarding System**: 3-step application form with personal details, qualifications, and document upload
+  - Admin approval workflow in dashboard (pending applications section with approve/reject buttons)
+  - Automatic profile role update upon approval
+  - **CRITICAL**: Requires running `supabase_nurse_tables.sql` in Supabase SQL Editor before use
+- **Nurse Task Management**: Full job lifecycle with check-in, vitals recording, care notes, and completion
+  - Geolocation-based check-in for visit verification
+  - Vitals entry form (BP, pulse, temperature, SpO2, blood sugar, weight)
+  - Clinical care notes documentation
+- **Patient Feedback System**: Post-visit rating and comments that update nurse ratings
 
 ## External Dependencies
 
@@ -107,8 +120,16 @@ Preferred communication style: Simple, everyday language.
    - Creates RPC functions for polygon operations (create, update, check serviceability)
    - Without this migration, the admin service areas tab will not function
 
+**CRITICAL: Before using nurse onboarding/task management features:**
+2. Run `supabase_nurse_tables.sql` in Supabase SQL Editor
+   - Creates `nurse_assignments`, `vital_records`, `care_notes`, `patient_feedback` tables
+   - Adds status and approval fields to nurses table
+   - Enables RLS policies for secure data access
+   - Without this migration, nurse application/dashboard features will not function
+
 ### Production Deployment Checklist
 - [ ] Run supabase_migration_serviceable_areas.sql in production Supabase database
+- [ ] Run supabase_nurse_tables.sql in production Supabase database
 - [ ] Add authentication middleware to admin routes
 - [ ] Implement proper role-based access control
 - [ ] Align Drizzle and Supabase schemas completely
