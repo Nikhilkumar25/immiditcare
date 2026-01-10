@@ -441,13 +441,14 @@ export async function registerRoutes(
       }
 
       // Return data with defaults for any missing columns the frontend expects
+      // Use polygon (JSONB) if available, otherwise fall back to geometry
       const areasWithDefaults = (data || []).map(area => ({
         id: area.id,
         name: area.name,
         active: area.active ?? area.is_active ?? true,
         createdAt: area.created_at || area.createdAt || new Date().toISOString(),
         version: area.version ?? 1,
-        geometry: area.geometry || null,
+        geometry: area.polygon || area.geometry || null,
       }));
 
       res.json(areasWithDefaults);
@@ -465,21 +466,26 @@ export async function registerRoutes(
         return res.status(400).json({ error: 'name and geometry are required' });
       }
 
-      // Use raw SQL query to insert with PostGIS geometry
-      const geometryJson = JSON.stringify(geometry);
-      const { data, error } = await supabaseAdmin.rpc('exec_sql', {
-        query: `
-          INSERT INTO serviceable_areas (name, geometry, active, created_by)
-          VALUES ($1, ST_SetSRID(ST_GeomFromGeoJSON($2), 4326), $3, $4)
-          RETURNING id, name, active, created_at
-        `,
-        params: [name, geometryJson, active ?? true, createdBy || null]
-      });
+      const geometryJson = typeof geometry === 'string' ? geometry : JSON.stringify(geometry);
+      const polygonData = typeof geometry === 'string' ? JSON.parse(geometry) : geometry;
 
-      if (error) {
-        console.log('Raw SQL failed, trying simple RPC:', error.message);
+      // Insert using direct Supabase insert with polygon JSONB
+      // The geometry column will be set via a trigger or we skip it if PostGIS isn't working
+      const { data: insertData, error: insertError } = await supabaseAdmin
+        .from('serviceable_areas')
+        .insert({
+          name,
+          polygon: polygonData,
+          active: active ?? true,
+          created_by: createdBy || null,
+        })
+        .select()
+        .single();
+
+      if (insertError) {
+        console.log('Direct insert failed:', insertError.message);
         
-        // Try simple RPC as fallback
+        // Fallback: Try RPC function
         const { data: rpcData, error: rpcError } = await supabaseAdmin.rpc('create_serviceable_area', {
           p_name: name,
           p_geometry: geometryJson,
@@ -490,20 +496,20 @@ export async function registerRoutes(
         if (rpcError) {
           console.error('RPC also failed:', rpcError.message);
           return res.status(500).json({ 
-            error: 'Failed to save area. Database migration may be incomplete.',
+            error: 'Failed to save area.',
             details: rpcError.message 
           });
         }
 
         return res.status(201).json({
           ...rpcData,
-          geometry: geometryJson,
+          geometry: polygonData,
         });
       }
 
       res.status(201).json({
-        ...data,
-        geometry: geometryJson,
+        ...insertData,
+        geometry: insertData.polygon || polygonData,
       });
     } catch (error) {
       console.error('Failed to create serviceable area:', error);
