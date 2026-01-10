@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Zap, ArrowRight, Loader2 } from 'lucide-react';
+import { Zap, ArrowRight, Loader2, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/auth-context';
 import { supabase } from '@/lib/supabase';
 
 export default function CompleteProfile() {
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [gender, setGender] = useState('');
@@ -137,6 +137,17 @@ export default function CompleteProfile() {
                   Continue <ArrowRight className="w-5 h-5 ml-2" />
                 </>
               )}
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full"
+              onClick={signOut}
+              data-testid="button-sign-out"
+            >
+              <LogOut className="w-4 h-4 mr-2" />
+              Sign out
             </Button>
           </form>
         </Card>

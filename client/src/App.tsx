@@ -35,7 +35,10 @@ function Router() {
 function AppContent() {
   const { user, profile, loading } = useAuth();
 
+  console.log('AppContent render:', { loading, user: !!user, profile: !!profile });
+
   if (loading) {
+    console.log('Showing loading spinner');
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -44,6 +47,7 @@ function AppContent() {
   }
 
   if (!user) {
+    console.log('No user, showing login');
     return <Login />;
   }
 
