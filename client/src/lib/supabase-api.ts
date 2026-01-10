@@ -99,12 +99,12 @@ export const supabaseApi = {
   },
 
   getAllBookings: async (): Promise<Booking[]> => {
-    const { data, error } = await supabase
-      .from('bookings')
-      .select('*')
-      .order('scheduled_date', { ascending: false });
-    
-    if (error) throw error;
+    const response = await fetch('/api/admin/bookings');
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to fetch bookings');
+    }
+    const data = await response.json();
     return (data || []).map(toCamelCase);
   },
 
@@ -130,6 +130,20 @@ export const supabaseApi = {
       .single();
     
     if (error) throw error;
+    return toCamelCase(data);
+  },
+
+  updateBookingStatus: async (id: string, status: string): Promise<Booking> => {
+    const response = await fetch(`/api/bookings/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to update booking');
+    }
+    const data = await response.json();
     return toCamelCase(data);
   },
 
@@ -160,12 +174,32 @@ export const supabaseApi = {
 
   // Admin - All Users
   getAllProfiles: async (): Promise<Profile[]> => {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .order('created_at', { ascending: false });
-    
-    if (error) throw error;
+    const response = await fetch('/api/admin/users');
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to fetch profiles');
+    }
+    const data = await response.json();
+    return (data || []).map(toCamelCase);
+  },
+
+  getAllAddresses: async (): Promise<Address[]> => {
+    const response = await fetch('/api/admin/addresses');
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to fetch addresses');
+    }
+    const data = await response.json();
+    return (data || []).map(toCamelCase);
+  },
+
+  getAllNurses: async (): Promise<any[]> => {
+    const response = await fetch('/api/admin/nurses');
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to fetch nurses');
+    }
+    const data = await response.json();
     return (data || []).map(toCamelCase);
   },
 };

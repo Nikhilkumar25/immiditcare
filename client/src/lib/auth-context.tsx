@@ -60,13 +60,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
     
-    // Timeout to prevent infinite loading if Supabase is unreachable
+    // Shorter timeout to prevent blank screens - auth should be fast
     const timeout = setTimeout(() => {
       if (mounted && loading) {
-        console.warn('Auth session check timed out, showing login screen');
+        console.warn('Auth check timed out, continuing without auth');
         setLoading(false);
       }
-    }, 5000);
+    }, 2000);
 
     supabase.auth.getSession()
       .then(async ({ data: { session }, error }) => {

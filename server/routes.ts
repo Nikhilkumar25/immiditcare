@@ -230,6 +230,105 @@ export async function registerRoutes(
     }
   });
 
+  app.patch("/api/bookings/:id", async (req, res) => {
+    try {
+      const { status } = req.body;
+      if (!status) {
+        return res.status(400).json({ error: 'Status is required' });
+      }
+
+      const { data, error } = await supabaseAdmin
+        .from('bookings')
+        .update({ status })
+        .eq('id', req.params.id)
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error updating booking:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json(data);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to update booking' });
+    }
+  });
+
+  // Admin endpoints
+  app.get("/api/admin/users", async (req, res) => {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('profiles')
+        .select('*')
+        .eq('role', 'user')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching users:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json(data || []);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch users' });
+    }
+  });
+
+  app.get("/api/admin/nurses", async (req, res) => {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('nurses')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching nurses:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json(data || []);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch nurses' });
+    }
+  });
+
+  app.get("/api/admin/bookings", async (req, res) => {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('bookings')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching bookings:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json(data || []);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch bookings' });
+    }
+  });
+
+  app.get("/api/admin/addresses", async (req, res) => {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('addresses')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching addresses:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json(data || []);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch addresses' });
+    }
+  });
+
   app.patch("/api/booking/:id", async (req, res) => {
     try {
       const booking = await storage.updateBooking(req.params.id, req.body);

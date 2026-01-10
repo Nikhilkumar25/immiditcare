@@ -83,7 +83,7 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
   const { profile } = useAuth();
 
-  // Fetch real data from Supabase
+  // Fetch real data from backend APIs
   const { data: allBookings = [], isLoading: bookingsLoading } = useQuery({
     queryKey: ['admin-bookings'],
     queryFn: () => supabaseApi.getAllBookings(),
@@ -92,13 +92,19 @@ export default function AdminDashboard() {
 
   const { data: allNurses = [], isLoading: nursesLoading } = useQuery({
     queryKey: ['admin-nurses'],
-    queryFn: () => supabaseApi.getNurses(),
+    queryFn: () => supabaseApi.getAllNurses(),
     enabled: profile?.role === 'admin',
   });
 
   const { data: allProfiles = [], isLoading: profilesLoading } = useQuery({
     queryKey: ['admin-profiles'],
     queryFn: () => supabaseApi.getAllProfiles(),
+    enabled: profile?.role === 'admin',
+  });
+
+  const { data: allAddresses = [], isLoading: addressesLoading } = useQuery({
+    queryKey: ['admin-addresses'],
+    queryFn: () => supabaseApi.getAllAddresses(),
     enabled: profile?.role === 'admin',
   });
 
@@ -324,16 +330,16 @@ export default function AdminDashboard() {
                   <TableBody>
                     {allNurses.map(nurse => (
                       <TableRow key={nurse.id}>
-                        <TableCell className="font-medium">{nurse.name}</TableCell>
-                        <TableCell>{nurse.phone}</TableCell>
-                        <TableCell>{nurse.experience}</TableCell>
+                        <TableCell className="font-medium">{nurse.fullName || nurse.name || 'N/A'}</TableCell>
+                        <TableCell>{nurse.phone || 'N/A'}</TableCell>
+                        <TableCell>{nurse.experienceYears ? `${nurse.experienceYears} years` : 'N/A'}</TableCell>
                         <TableCell>
                           <div className="flex flex-wrap gap-1">
-                            {nurse.specializations.slice(0, 2).map((spec, i) => (
+                            {(nurse.specialization || []).slice(0, 2).map((spec: string, i: number) => (
                               <Badge key={i} variant="outline" className="text-xs">{spec}</Badge>
                             ))}
-                            {nurse.specializations.length > 2 && (
-                              <Badge variant="outline" className="text-xs">+{nurse.specializations.length - 2}</Badge>
+                            {(nurse.specialization || []).length > 2 && (
+                              <Badge variant="outline" className="text-xs">+{(nurse.specialization || []).length - 2}</Badge>
                             )}
                           </div>
                         </TableCell>
