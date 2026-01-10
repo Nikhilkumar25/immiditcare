@@ -1,5 +1,46 @@
 -- Run this in Supabase SQL Editor to create the nurse-related tables
 
+-- Create nurse_applications table for public applications
+CREATE TABLE IF NOT EXISTS nurse_applications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  -- Personal details
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  -- Aadhaar card images (stored in Supabase Storage)
+  aadhaar_front_url TEXT,
+  aadhaar_back_url TEXT,
+  -- Degree/Qualification details
+  qualification TEXT NOT NULL,
+  institution TEXT NOT NULL,
+  graduation_year INTEGER,
+  degree_certificate_url TEXT,
+  -- Location details
+  current_city TEXT NOT NULL,
+  current_state TEXT NOT NULL,
+  current_pincode TEXT,
+  -- Last work experience
+  last_employer TEXT,
+  last_work_city TEXT,
+  last_work_state TEXT,
+  experience_years INTEGER,
+  experience_details TEXT,
+  -- Application status
+  status TEXT NOT NULL DEFAULT 'pending',
+  reviewed_by UUID REFERENCES profiles(id) ON DELETE SET NULL,
+  reviewed_at TIMESTAMPTZ,
+  rejection_reason TEXT,
+  admin_notes TEXT,
+  -- Link to created nurse profile (set when approved and profile created)
+  nurse_id UUID REFERENCES nurses(id) ON DELETE SET NULL,
+  -- Timestamps
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Create index on status for faster queries
+CREATE INDEX IF NOT EXISTS idx_nurse_applications_status ON nurse_applications(status);
+
 -- Add new columns to nurses table if they don't exist
 ALTER TABLE nurses ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'pending';
 ALTER TABLE nurses ADD COLUMN IF NOT EXISTS bio TEXT;
@@ -72,10 +113,25 @@ CREATE TABLE IF NOT EXISTS patient_feedback (
 );
 
 -- Enable RLS on new tables
+ALTER TABLE nurse_applications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE nurse_assignments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vital_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE care_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE patient_feedback ENABLE ROW LEVEL SECURITY;
+
+-- RLS policies for nurse_applications
+CREATE POLICY "Anyone can submit applications" ON nurse_applications
+  FOR INSERT WITH CHECK (true);
+
+CREATE POLICY "Admins can view all applications" ON nurse_applications
+  FOR SELECT USING (
+    EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin')
+  );
+
+CREATE POLICY "Admins can update applications" ON nurse_applications
+  FOR UPDATE USING (
+    EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin')
+  );
 
 -- RLS policies for nurse_assignments
 CREATE POLICY "Nurses can view their assignments" ON nurse_assignments

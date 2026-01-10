@@ -934,6 +934,182 @@ export async function registerRoutes(
     }
   });
 
+  // Public: Submit nurse application
+  app.post("/api/nurse-applications", async (req, res) => {
+    try {
+      const {
+        name, email, phone, qualification, institution, graduationYear,
+        currentCity, currentState, currentPincode,
+        lastEmployer, lastWorkCity, lastWorkState, experienceYears, experienceDetails
+      } = req.body;
+
+      if (!name || !email || !phone || !qualification || !institution || !currentCity || !currentState) {
+        return res.status(400).json({ error: 'Required fields are missing' });
+      }
+
+      const { data, error } = await supabaseAdmin
+        .from('nurse_applications')
+        .insert({
+          name,
+          email,
+          phone,
+          qualification,
+          institution,
+          graduation_year: graduationYear,
+          current_city: currentCity,
+          current_state: currentState,
+          current_pincode: currentPincode,
+          last_employer: lastEmployer,
+          last_work_city: lastWorkCity,
+          last_work_state: lastWorkState,
+          experience_years: experienceYears,
+          experience_details: experienceDetails,
+          status: 'pending'
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error creating nurse application:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.status(201).json(data);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to submit application' });
+    }
+  });
+
+  // Admin: Get all nurse applications
+  app.get("/api/admin/applications", async (req, res) => {
+    try {
+      const status = req.query.status as string;
+      
+      let query = supabaseAdmin
+        .from('nurse_applications')
+        .select('*')
+        .order('created_at', { ascending: false });
+      
+      if (status) {
+        query = query.eq('status', status);
+      }
+
+      const { data, error } = await query;
+
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json(data || []);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch applications' });
+    }
+  });
+
+  // Admin: Get single application details
+  app.get("/api/admin/applications/:id", async (req, res) => {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('nurse_applications')
+        .select('*')
+        .eq('id', req.params.id)
+        .single();
+
+      if (error) {
+        if (error.code === 'PGRST116') {
+          return res.status(404).json({ error: 'Application not found' });
+        }
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json(data);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch application' });
+    }
+  });
+
+  // Admin: Update application status (approve/reject)
+  app.patch("/api/admin/applications/:id", async (req, res) => {
+    try {
+      const { status, rejectionReason, adminNotes, reviewedBy } = req.body;
+      
+      const updateData: Record<string, any> = {
+        status,
+        reviewed_at: new Date().toISOString(),
+        reviewed_by: reviewedBy,
+      };
+
+      if (rejectionReason) {
+        updateData.rejection_reason = rejectionReason;
+      }
+      if (adminNotes) {
+        updateData.admin_notes = adminNotes;
+      }
+
+      const { data, error } = await supabaseAdmin
+        .from('nurse_applications')
+        .update(updateData)
+        .eq('id', req.params.id)
+        .select()
+        .single();
+
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
+
+      res.json(data);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to update application' });
+    }
+  });
+
+  // Admin: Create nurse profile from approved application
+  app.post("/api/admin/create-nurse-from-application", async (req, res) => {
+    try {
+      const { applicationId, nurseData } = req.body;
+
+      // Create nurse profile
+      const { data: nurse, error: nurseError } = await supabaseAdmin
+        .from('nurses')
+        .insert({
+          name: nurseData.name,
+          phone: nurseData.phone,
+          email: nurseData.email,
+          experience: nurseData.experience,
+          specializations: nurseData.specializations || [],
+          city: nurseData.city,
+          state: nurseData.state,
+          pincode: nurseData.pincode,
+          status: 'approved',
+          verified: true,
+          available: true,
+          rating: '4.5',
+          reviews: 0,
+        })
+        .select()
+        .single();
+
+      if (nurseError) {
+        console.error('Error creating nurse:', nurseError);
+        return res.status(500).json({ error: nurseError.message });
+      }
+
+      // Link nurse to application
+      await supabaseAdmin
+        .from('nurse_applications')
+        .update({ 
+          nurse_id: nurse.id, 
+          status: 'approved',
+          reviewed_at: new Date().toISOString()
+        })
+        .eq('id', applicationId);
+
+      res.status(201).json(nurse);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to create nurse profile' });
+    }
+  });
+
   // Admin: Assign nurse to booking
   app.post("/api/admin/assign-nurse", async (req, res) => {
     try {

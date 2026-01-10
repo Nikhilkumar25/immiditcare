@@ -6,42 +6,48 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
-import { useAuth } from '@/lib/auth-context';
-import { ArrowLeft, ArrowRight, User, FileText, CheckCircle, Loader2, Stethoscope } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
-
-const SPECIALIZATIONS = [
-  'IV Therapy',
-  'Wound Care',
-  'Injections',
-  'Health Checkup',
-  'Post-Surgery Care',
-  'Elderly Care',
-  'Pediatric Care',
-  'Chronic Disease Management',
-  'Physical Therapy',
-  'Palliative Care',
-];
+import { ArrowLeft, ArrowRight, User, GraduationCap, MapPin, Briefcase, CheckCircle, Loader2, Stethoscope, Upload, FileText } from 'lucide-react';
 
 interface FormData {
   name: string;
-  phone: string;
   email: string;
-  experience: string;
-  specializations: string[];
-  bio: string;
-  govtIdNumber: string;
-  city: string;
-  state: string;
-  pincode: string;
+  phone: string;
+  qualification: string;
+  institution: string;
+  graduationYear: string;
+  currentCity: string;
+  currentState: string;
+  currentPincode: string;
+  lastEmployer: string;
+  lastWorkCity: string;
+  lastWorkState: string;
+  experienceYears: string;
+  experienceDetails: string;
 }
+
+const QUALIFICATIONS = [
+  'GNM (General Nursing and Midwifery)',
+  'B.Sc Nursing',
+  'M.Sc Nursing',
+  'ANM (Auxiliary Nurse Midwife)',
+  'Post Basic B.Sc Nursing',
+  'Diploma in Nursing',
+  'Other',
+];
+
+const INDIAN_STATES = [
+  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
+  'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand',
+  'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur',
+  'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab',
+  'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura',
+  'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Delhi', 'Chandigarh',
+];
 
 export default function NurseApply() {
   const [, navigate] = useLocation();
-  const { user } = useAuth();
   const { toast } = useToast();
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -49,52 +55,67 @@ export default function NurseApply() {
 
   const [formData, setFormData] = useState<FormData>({
     name: '',
-    phone: user?.phone || '',
     email: '',
-    experience: '',
-    specializations: [],
-    bio: '',
-    govtIdNumber: '',
-    city: '',
-    state: '',
-    pincode: '',
+    phone: '',
+    qualification: '',
+    institution: '',
+    graduationYear: '',
+    currentCity: '',
+    currentState: '',
+    currentPincode: '',
+    lastEmployer: '',
+    lastWorkCity: '',
+    lastWorkState: '',
+    experienceYears: '',
+    experienceDetails: '',
   });
 
-  const totalSteps = 3;
+  const [aadhaarFront, setAadhaarFront] = useState<File | null>(null);
+  const [aadhaarBack, setAadhaarBack] = useState<File | null>(null);
+  const [degreeCertificate, setDegreeCertificate] = useState<File | null>(null);
+
+  const totalSteps = 4;
   const progress = (step / totalSteps) * 100;
 
-  const handleChange = (field: keyof FormData, value: string | string[]) => {
+  const handleChange = (field: keyof FormData, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
-  const toggleSpecialization = (spec: string) => {
-    setFormData(prev => ({
-      ...prev,
-      specializations: prev.specializations.includes(spec)
-        ? prev.specializations.filter(s => s !== spec)
-        : [...prev.specializations, spec],
-    }));
-  };
-
   const validateStep1 = () => {
-    if (!formData.name || !formData.phone || !formData.email) {
+    if (!formData.name || !formData.email || !formData.phone) {
       toast({ title: 'Please fill in all required fields', variant: 'destructive' });
+      return false;
+    }
+    if (!/^\d{10}$/.test(formData.phone)) {
+      toast({ title: 'Please enter a valid 10-digit phone number', variant: 'destructive' });
+      return false;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      toast({ title: 'Please enter a valid email address', variant: 'destructive' });
       return false;
     }
     return true;
   };
 
   const validateStep2 = () => {
-    if (!formData.experience || formData.specializations.length === 0) {
-      toast({ title: 'Please select your experience and at least one specialization', variant: 'destructive' });
+    if (!formData.qualification || !formData.institution) {
+      toast({ title: 'Please fill in qualification and institution', variant: 'destructive' });
       return false;
     }
     return true;
   };
 
   const validateStep3 = () => {
-    if (!formData.govtIdNumber || !formData.city || !formData.state) {
-      toast({ title: 'Please fill in all required fields', variant: 'destructive' });
+    if (!formData.currentCity || !formData.currentState) {
+      toast({ title: 'Please fill in your current location', variant: 'destructive' });
+      return false;
+    }
+    return true;
+  };
+
+  const validateStep4 = () => {
+    if (!aadhaarFront || !aadhaarBack) {
+      toast({ title: 'Please upload both Aadhaar card images', variant: 'destructive' });
       return false;
     }
     return true;
@@ -103,6 +124,7 @@ export default function NurseApply() {
   const handleNext = () => {
     if (step === 1 && !validateStep1()) return;
     if (step === 2 && !validateStep2()) return;
+    if (step === 3 && !validateStep3()) return;
     setStep(prev => prev + 1);
   };
 
@@ -110,29 +132,49 @@ export default function NurseApply() {
     setStep(prev => prev - 1);
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, setter: (f: File | null) => void) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        toast({ title: 'File size must be less than 5MB', variant: 'destructive' });
+        return;
+      }
+      setter(file);
+    }
+  };
+
   const handleSubmit = async () => {
-    if (!validateStep3()) return;
+    if (!validateStep4()) return;
 
     setLoading(true);
     try {
-      const { error } = await supabase.from('nurses').insert({
-        profile_id: user?.id || null,
+      const applicationData = {
         name: formData.name,
-        phone: formData.phone,
         email: formData.email,
-        experience: formData.experience,
-        specializations: formData.specializations,
-        bio: formData.bio,
-        govt_id_number: formData.govtIdNumber,
-        city: formData.city,
-        state: formData.state,
-        pincode: formData.pincode,
-        status: 'pending',
-        verified: false,
-        available: false,
+        phone: formData.phone,
+        qualification: formData.qualification,
+        institution: formData.institution,
+        graduationYear: formData.graduationYear ? parseInt(formData.graduationYear) : null,
+        currentCity: formData.currentCity,
+        currentState: formData.currentState,
+        currentPincode: formData.currentPincode,
+        lastEmployer: formData.lastEmployer,
+        lastWorkCity: formData.lastWorkCity,
+        lastWorkState: formData.lastWorkState,
+        experienceYears: formData.experienceYears ? parseInt(formData.experienceYears) : null,
+        experienceDetails: formData.experienceDetails,
+      };
+
+      const response = await fetch('/api/nurse-applications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(applicationData),
       });
 
-      if (error) throw error;
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to submit application');
+      }
 
       setSubmitted(true);
       toast({ title: 'Application submitted successfully!' });
@@ -157,11 +199,21 @@ export default function NurseApply() {
               <CheckCircle className="w-8 h-8 text-emerald-600" />
             </div>
             <CardTitle className="text-2xl">Application Submitted!</CardTitle>
-            <CardDescription>
-              Thank you for applying to join immidit as a nurse. Our team will review your application and get back to you within 2-3 business days.
+            <CardDescription className="text-base mt-2">
+              Thank you for applying to join immidit as a nurse. Our team will review your application and contact you within 5-7 business days.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-left">
+              <p className="text-sm text-amber-800">
+                <strong>What happens next?</strong>
+              </p>
+              <ul className="text-sm text-amber-700 mt-2 space-y-1">
+                <li>• Our team will verify your documents</li>
+                <li>• You may receive a call for verification</li>
+                <li>• Once approved, you'll receive login credentials</li>
+              </ul>
+            </div>
             <Button onClick={() => navigate('/')} className="w-full" data-testid="button-go-home">
               Back to Home
             </Button>
@@ -173,62 +225,67 @@ export default function NurseApply() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-emerald-50 to-white">
-      <div className="sticky top-0 bg-white border-b z-10">
-        <div className="max-w-2xl mx-auto px-4 py-4">
-          <div className="flex items-center gap-3 mb-4">
-            <Button variant="ghost" size="icon" onClick={() => navigate('/')} data-testid="button-back">
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-            <div className="flex items-center gap-2">
-              <Stethoscope className="w-6 h-6 text-emerald-600" />
-              <h1 className="text-xl font-semibold">Join as a Nurse</h1>
-            </div>
+      <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-gray-100">
+        <div className="max-w-lg mx-auto px-4 py-4 flex items-center gap-4">
+          <Button variant="ghost" size="icon" onClick={() => step > 1 ? handleBack() : navigate('/')} data-testid="button-back">
+            <ArrowLeft className="w-5 h-5" />
+          </Button>
+          <div className="flex-1">
+            <h1 className="font-semibold text-lg">Apply as Nurse</h1>
+            <p className="text-xs text-gray-500">Step {step} of {totalSteps}</p>
           </div>
-          <Progress value={progress} className="h-2" />
-          <p className="text-sm text-gray-500 mt-2">Step {step} of {totalSteps}</p>
+          <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+            <Stethoscope className="w-5 h-5 text-primary" />
+          </div>
         </div>
-      </div>
+        <Progress value={progress} className="h-1" />
+      </header>
 
-      <div className="max-w-2xl mx-auto px-4 py-8">
+      <main className="max-w-lg mx-auto px-4 py-6">
         {step === 1 && (
           <Card>
             <CardHeader>
-              <div className="flex items-center gap-2 mb-2">
-                <User className="w-5 h-5 text-emerald-600" />
-                <CardTitle>Personal Information</CardTitle>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+                  <User className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <CardTitle className="text-lg">Personal Details</CardTitle>
+                  <CardDescription>Tell us about yourself</CardDescription>
+                </div>
               </div>
-              <CardDescription>Tell us about yourself</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="space-y-2">
+              <div>
                 <Label htmlFor="name">Full Name *</Label>
                 <Input
                   id="name"
                   placeholder="Enter your full name"
                   value={formData.name}
-                  onChange={e => handleChange('name', e.target.value)}
+                  onChange={(e) => handleChange('name', e.target.value)}
                   data-testid="input-name"
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="phone">Phone Number *</Label>
-                <Input
-                  id="phone"
-                  placeholder="Enter your phone number"
-                  value={formData.phone}
-                  onChange={e => handleChange('phone', e.target.value)}
-                  data-testid="input-phone"
-                />
-              </div>
-              <div className="space-y-2">
+              <div>
                 <Label htmlFor="email">Email Address *</Label>
                 <Input
                   id="email"
                   type="email"
-                  placeholder="Enter your email"
+                  placeholder="your.email@example.com"
                   value={formData.email}
-                  onChange={e => handleChange('email', e.target.value)}
+                  onChange={(e) => handleChange('email', e.target.value)}
                   data-testid="input-email"
+                />
+              </div>
+              <div>
+                <Label htmlFor="phone">Mobile Number *</Label>
+                <Input
+                  id="phone"
+                  type="tel"
+                  placeholder="10-digit mobile number"
+                  value={formData.phone}
+                  onChange={(e) => handleChange('phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  data-testid="input-phone"
                 />
               </div>
             </CardContent>
@@ -238,57 +295,49 @@ export default function NurseApply() {
         {step === 2 && (
           <Card>
             <CardHeader>
-              <div className="flex items-center gap-2 mb-2">
-                <Stethoscope className="w-5 h-5 text-emerald-600" />
-                <CardTitle>Professional Details</CardTitle>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+                  <GraduationCap className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <CardTitle className="text-lg">Qualification Details</CardTitle>
+                  <CardDescription>Your nursing education</CardDescription>
+                </div>
               </div>
-              <CardDescription>Tell us about your experience</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="experience">Years of Experience *</Label>
-                <Select value={formData.experience} onValueChange={v => handleChange('experience', v)}>
-                  <SelectTrigger data-testid="select-experience">
-                    <SelectValue placeholder="Select experience" />
+              <div>
+                <Label>Qualification *</Label>
+                <Select value={formData.qualification} onValueChange={(v) => handleChange('qualification', v)}>
+                  <SelectTrigger data-testid="select-qualification">
+                    <SelectValue placeholder="Select your qualification" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="0-1">0-1 years</SelectItem>
-                    <SelectItem value="1-3">1-3 years</SelectItem>
-                    <SelectItem value="3-5">3-5 years</SelectItem>
-                    <SelectItem value="5-10">5-10 years</SelectItem>
-                    <SelectItem value="10+">10+ years</SelectItem>
+                    {QUALIFICATIONS.map((q) => (
+                      <SelectItem key={q} value={q}>{q}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
-
-              <div className="space-y-2">
-                <Label>Specializations * (select all that apply)</Label>
-                <div className="grid grid-cols-2 gap-2 mt-2">
-                  {SPECIALIZATIONS.map(spec => (
-                    <div key={spec} className="flex items-center space-x-2">
-                      <Checkbox
-                        id={spec}
-                        checked={formData.specializations.includes(spec)}
-                        onCheckedChange={() => toggleSpecialization(spec)}
-                        data-testid={`checkbox-${spec.toLowerCase().replace(/\s/g, '-')}`}
-                      />
-                      <Label htmlFor={spec} className="text-sm font-normal cursor-pointer">
-                        {spec}
-                      </Label>
-                    </div>
-                  ))}
-                </div>
+              <div>
+                <Label htmlFor="institution">Institution/College *</Label>
+                <Input
+                  id="institution"
+                  placeholder="Name of your nursing college"
+                  value={formData.institution}
+                  onChange={(e) => handleChange('institution', e.target.value)}
+                  data-testid="input-institution"
+                />
               </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="bio">Brief Bio (optional)</Label>
-                <Textarea
-                  id="bio"
-                  placeholder="Tell patients about yourself..."
-                  value={formData.bio}
-                  onChange={e => handleChange('bio', e.target.value)}
-                  rows={4}
-                  data-testid="textarea-bio"
+              <div>
+                <Label htmlFor="graduationYear">Year of Graduation</Label>
+                <Input
+                  id="graduationYear"
+                  type="number"
+                  placeholder="e.g., 2020"
+                  value={formData.graduationYear}
+                  onChange={(e) => handleChange('graduationYear', e.target.value)}
+                  data-testid="input-graduation-year"
                 />
               </div>
             </CardContent>
@@ -298,84 +347,250 @@ export default function NurseApply() {
         {step === 3 && (
           <Card>
             <CardHeader>
-              <div className="flex items-center gap-2 mb-2">
-                <FileText className="w-5 h-5 text-emerald-600" />
-                <CardTitle>Verification Details</CardTitle>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+                  <Briefcase className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <CardTitle className="text-lg">Location & Experience</CardTitle>
+                  <CardDescription>Where you are and where you've worked</CardDescription>
+                </div>
               </div>
-              <CardDescription>Required for identity verification</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="govtId">Government ID Number (Aadhaar/PAN) *</Label>
-                <Input
-                  id="govtId"
-                  placeholder="Enter your ID number"
-                  value={formData.govtIdNumber}
-                  onChange={e => handleChange('govtIdNumber', e.target.value)}
-                  data-testid="input-govt-id"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="city">City *</Label>
+            <CardContent className="space-y-6">
+              <div className="space-y-4">
+                <h4 className="font-medium text-sm text-gray-700 flex items-center gap-2">
+                  <MapPin className="w-4 h-4" /> Current Location
+                </h4>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label htmlFor="currentCity">City *</Label>
+                    <Input
+                      id="currentCity"
+                      placeholder="Your city"
+                      value={formData.currentCity}
+                      onChange={(e) => handleChange('currentCity', e.target.value)}
+                      data-testid="input-current-city"
+                    />
+                  </div>
+                  <div>
+                    <Label>State *</Label>
+                    <Select value={formData.currentState} onValueChange={(v) => handleChange('currentState', v)}>
+                      <SelectTrigger data-testid="select-current-state">
+                        <SelectValue placeholder="State" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {INDIAN_STATES.map((s) => (
+                          <SelectItem key={s} value={s}>{s}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div>
+                  <Label htmlFor="currentPincode">Pincode</Label>
                   <Input
-                    id="city"
-                    placeholder="City"
-                    value={formData.city}
-                    onChange={e => handleChange('city', e.target.value)}
-                    data-testid="input-city"
+                    id="currentPincode"
+                    placeholder="6-digit pincode"
+                    value={formData.currentPincode}
+                    onChange={(e) => handleChange('currentPincode', e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    data-testid="input-current-pincode"
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="state">State *</Label>
+              </div>
+
+              <div className="border-t pt-4 space-y-4">
+                <h4 className="font-medium text-sm text-gray-700 flex items-center gap-2">
+                  <Briefcase className="w-4 h-4" /> Last Work Experience
+                </h4>
+                <div>
+                  <Label htmlFor="lastEmployer">Last Employer/Hospital</Label>
                   <Input
-                    id="state"
-                    placeholder="State"
-                    value={formData.state}
-                    onChange={e => handleChange('state', e.target.value)}
-                    data-testid="input-state"
+                    id="lastEmployer"
+                    placeholder="Name of hospital/clinic"
+                    value={formData.lastEmployer}
+                    onChange={(e) => handleChange('lastEmployer', e.target.value)}
+                    data-testid="input-last-employer"
                   />
                 </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="pincode">Pincode</Label>
-                <Input
-                  id="pincode"
-                  placeholder="Pincode"
-                  value={formData.pincode}
-                  onChange={e => handleChange('pincode', e.target.value)}
-                  data-testid="input-pincode"
-                />
-              </div>
-
-              <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mt-4">
-                <p className="text-sm text-amber-800">
-                  <strong>Note:</strong> Document uploads (ID proof, nursing certification) will be requested after initial review. Our team may contact you for additional verification.
-                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label htmlFor="lastWorkCity">City</Label>
+                    <Input
+                      id="lastWorkCity"
+                      placeholder="Work city"
+                      value={formData.lastWorkCity}
+                      onChange={(e) => handleChange('lastWorkCity', e.target.value)}
+                      data-testid="input-last-work-city"
+                    />
+                  </div>
+                  <div>
+                    <Label>State</Label>
+                    <Select value={formData.lastWorkState} onValueChange={(v) => handleChange('lastWorkState', v)}>
+                      <SelectTrigger data-testid="select-last-work-state">
+                        <SelectValue placeholder="State" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {INDIAN_STATES.map((s) => (
+                          <SelectItem key={s} value={s}>{s}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div>
+                  <Label htmlFor="experienceYears">Years of Experience</Label>
+                  <Select value={formData.experienceYears} onValueChange={(v) => handleChange('experienceYears', v)}>
+                    <SelectTrigger data-testid="select-experience-years">
+                      <SelectValue placeholder="Select experience" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">Fresher (0 years)</SelectItem>
+                      <SelectItem value="1">1 year</SelectItem>
+                      <SelectItem value="2">2 years</SelectItem>
+                      <SelectItem value="3">3 years</SelectItem>
+                      <SelectItem value="4">4 years</SelectItem>
+                      <SelectItem value="5">5+ years</SelectItem>
+                      <SelectItem value="10">10+ years</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="experienceDetails">Experience Details</Label>
+                  <Textarea
+                    id="experienceDetails"
+                    placeholder="Briefly describe your work experience, specializations, and skills..."
+                    value={formData.experienceDetails}
+                    onChange={(e) => handleChange('experienceDetails', e.target.value)}
+                    rows={3}
+                    data-testid="textarea-experience"
+                  />
+                </div>
               </div>
             </CardContent>
           </Card>
         )}
 
-        <div className="flex justify-between mt-6">
-          {step > 1 ? (
-            <Button variant="outline" onClick={handleBack} data-testid="button-back-step">
+        {step === 4 && (
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+                  <FileText className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <CardTitle className="text-lg">Document Upload</CardTitle>
+                  <CardDescription>Upload required documents for verification</CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                <p className="text-sm text-amber-800">
+                  Documents are required for identity verification. All information is kept confidential.
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <Label className="mb-2 block">Aadhaar Card (Front) *</Label>
+                  <div className="border-2 border-dashed border-gray-200 rounded-lg p-4 text-center hover:border-primary/50 transition-colors">
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      onChange={(e) => handleFileChange(e, setAadhaarFront)}
+                      className="hidden"
+                      id="aadhaar-front"
+                      data-testid="input-aadhaar-front"
+                    />
+                    <label htmlFor="aadhaar-front" className="cursor-pointer">
+                      {aadhaarFront ? (
+                        <div className="flex items-center justify-center gap-2 text-emerald-600">
+                          <CheckCircle className="w-5 h-5" />
+                          <span className="text-sm">{aadhaarFront.name}</span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center gap-2 text-gray-500">
+                          <Upload className="w-8 h-8" />
+                          <span className="text-sm">Click to upload front side</span>
+                        </div>
+                      )}
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <Label className="mb-2 block">Aadhaar Card (Back) *</Label>
+                  <div className="border-2 border-dashed border-gray-200 rounded-lg p-4 text-center hover:border-primary/50 transition-colors">
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      onChange={(e) => handleFileChange(e, setAadhaarBack)}
+                      className="hidden"
+                      id="aadhaar-back"
+                      data-testid="input-aadhaar-back"
+                    />
+                    <label htmlFor="aadhaar-back" className="cursor-pointer">
+                      {aadhaarBack ? (
+                        <div className="flex items-center justify-center gap-2 text-emerald-600">
+                          <CheckCircle className="w-5 h-5" />
+                          <span className="text-sm">{aadhaarBack.name}</span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center gap-2 text-gray-500">
+                          <Upload className="w-8 h-8" />
+                          <span className="text-sm">Click to upload back side</span>
+                        </div>
+                      )}
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <Label className="mb-2 block">Degree Certificate (Optional)</Label>
+                  <div className="border-2 border-dashed border-gray-200 rounded-lg p-4 text-center hover:border-primary/50 transition-colors">
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      onChange={(e) => handleFileChange(e, setDegreeCertificate)}
+                      className="hidden"
+                      id="degree-cert"
+                      data-testid="input-degree-certificate"
+                    />
+                    <label htmlFor="degree-cert" className="cursor-pointer">
+                      {degreeCertificate ? (
+                        <div className="flex items-center justify-center gap-2 text-emerald-600">
+                          <CheckCircle className="w-5 h-5" />
+                          <span className="text-sm">{degreeCertificate.name}</span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center gap-2 text-gray-500">
+                          <Upload className="w-8 h-8" />
+                          <span className="text-sm">Click to upload certificate</span>
+                        </div>
+                      )}
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        <div className="mt-6 flex gap-3">
+          {step > 1 && (
+            <Button variant="outline" onClick={handleBack} className="flex-1" data-testid="button-prev">
               <ArrowLeft className="w-4 h-4 mr-2" />
               Back
             </Button>
-          ) : (
-            <div />
           )}
-
           {step < totalSteps ? (
-            <Button onClick={handleNext} data-testid="button-next-step">
-              Next
+            <Button onClick={handleNext} className="flex-1" data-testid="button-next">
+              Continue
               <ArrowRight className="w-4 h-4 ml-2" />
             </Button>
           ) : (
-            <Button onClick={handleSubmit} disabled={loading} data-testid="button-submit-application">
+            <Button onClick={handleSubmit} disabled={loading} className="flex-1" data-testid="button-submit">
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -387,7 +602,7 @@ export default function NurseApply() {
             </Button>
           )}
         </div>
-      </div>
+      </main>
     </div>
   );
 }
