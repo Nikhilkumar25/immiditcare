@@ -48,3 +48,5 @@ mockupState = "MOCKUP"
 [userenv]
 
 [userenv.shared]
+VITE_SUPABASE_URL = "https://xtpidugboqzastkrwjdb.supabase.co"
+VITE_SUPABASE_ANON_KEY = "sb_publishable_ex_ss960xjvNquIURkQRuw_PW7aF7nl"
