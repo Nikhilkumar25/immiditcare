@@ -84,10 +84,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         
         if (session?.user) {
           try {
-            await ensureProfileExists(session.user);
+            // Only read profile from Supabase - no automatic writes
             await fetchProfile(session.user.id);
           } catch (e) {
-            console.error('Error setting up profile:', e);
+            console.error('Error fetching profile:', e);
           }
         }
         
@@ -107,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (event === 'SIGNED_IN' && session?.user) {
           try {
-            await ensureProfileExists(session.user);
+            // Only read profile from Supabase - no automatic writes
             await fetchProfile(session.user.id);
           } catch (e) {
             console.error('Error on sign in:', e);
@@ -147,22 +147,5 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
-async function ensureProfileExists(user: User) {
-  try {
-    const response = await fetch('/api/profile', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: user.id,
-        phone: user.phone,
-      }),
-    });
-    
-    if (!response.ok) {
-      const data = await response.json();
-      console.error('Error ensuring profile exists:', data.error);
-    }
-  } catch (error) {
-    console.error('Error ensuring profile exists:', error);
-  }
-}
+// Profile updates are now only triggered by explicit user action (e.g., profile form submission)
+// Supabase is the master data source - no automatic writes on page load
