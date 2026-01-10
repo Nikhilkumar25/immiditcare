@@ -8,8 +8,9 @@ import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft, Loader2, LogOut, User, Save } from 'lucide-react';
+import { ArrowLeft, Loader2, LogOut, User, Save, MapPin } from 'lucide-react';
 import { Header } from '@/components/layout/Header';
+import { AddressManager } from '@/components/AddressManager';
 
 const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
@@ -230,6 +231,14 @@ export default function Profile() {
               Sign Out
             </Button>
           </div>
+        </Card>
+
+        <Card className="p-6 mt-6">
+          <div className="flex items-center gap-2 mb-4">
+            <MapPin className="w-5 h-5 text-primary" />
+            <h2 className="text-xl font-bold">My Addresses</h2>
+          </div>
+          <AddressManager />
         </Card>
       </div>
     </div>

@@ -37,50 +37,53 @@ export const supabaseApi = {
     return toCamelCase(data);
   },
 
-  // Addresses
+  // Addresses - using backend API
   getUserAddresses: async (userId: string): Promise<Address[]> => {
-    const { data, error } = await supabase
-      .from('addresses')
-      .select('*')
-      .eq('user_id', userId)
-      .order('is_default', { ascending: false });
-    
-    if (error) throw error;
+    const response = await fetch(`/api/addresses/${userId}`);
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to fetch addresses');
+    }
+    const data = await response.json();
     return (data || []).map(toCamelCase);
   },
 
   createAddress: async (address: Partial<Address>): Promise<Address> => {
-    const snakeAddress = toSnakeCase(address);
-    const { data, error } = await supabase
-      .from('addresses')
-      .insert(snakeAddress)
-      .select()
-      .single();
-    
-    if (error) throw error;
+    const response = await fetch('/api/addresses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(address),
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to create address');
+    }
+    const data = await response.json();
     return toCamelCase(data);
   },
 
   updateAddress: async (id: string, updates: Partial<Address>): Promise<Address> => {
-    const snakeUpdates = toSnakeCase(updates);
-    const { data, error } = await supabase
-      .from('addresses')
-      .update(snakeUpdates)
-      .eq('id', id)
-      .select()
-      .single();
-    
-    if (error) throw error;
+    const response = await fetch(`/api/addresses/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to update address');
+    }
+    const data = await response.json();
     return toCamelCase(data);
   },
 
   deleteAddress: async (id: string): Promise<void> => {
-    const { error } = await supabase
-      .from('addresses')
-      .delete()
-      .eq('id', id);
-    
-    if (error) throw error;
+    const response = await fetch(`/api/addresses/${id}`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Failed to delete address');
+    }
   },
 
   // Bookings

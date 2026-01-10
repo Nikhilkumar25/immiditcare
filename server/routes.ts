@@ -68,11 +68,20 @@ export async function registerRoutes(
     }
   });
 
-  // Addresses
+  // Addresses - using Supabase Admin
   app.get("/api/addresses/:userId", async (req, res) => {
     try {
-      const addresses = await storage.getUserAddresses(req.params.userId);
-      res.json(addresses);
+      const { data, error } = await supabaseAdmin
+        .from('addresses')
+        .select('*')
+        .eq('user_id', req.params.userId)
+        .order('is_default', { ascending: false });
+      
+      if (error) {
+        console.error('Supabase fetch addresses error:', error);
+        return res.status(500).json({ error: error.message });
+      }
+      res.json(data || []);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch addresses" });
     }
@@ -80,14 +89,71 @@ export async function registerRoutes(
 
   app.post("/api/addresses", async (req, res) => {
     try {
-      const data = insertAddressSchema.parse(req.body);
-      const address = await storage.createAddress(data);
-      res.status(201).json(address);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ error: error.errors });
+      const { userId, label, full, isDefault } = req.body;
+      if (!userId || !label || !full) {
+        return res.status(400).json({ error: "userId, label, and full are required" });
       }
+      
+      const { data, error } = await supabaseAdmin
+        .from('addresses')
+        .insert({
+          user_id: userId,
+          label,
+          full,
+          is_default: isDefault || false,
+        })
+        .select()
+        .single();
+      
+      if (error) {
+        console.error('Supabase create address error:', error);
+        return res.status(500).json({ error: error.message });
+      }
+      res.status(201).json(data);
+    } catch (error) {
       res.status(500).json({ error: "Failed to create address" });
+    }
+  });
+
+  app.put("/api/addresses/:id", async (req, res) => {
+    try {
+      const { label, full, isDefault } = req.body;
+      
+      const { data, error } = await supabaseAdmin
+        .from('addresses')
+        .update({
+          label,
+          full,
+          is_default: isDefault,
+        })
+        .eq('id', req.params.id)
+        .select()
+        .single();
+      
+      if (error) {
+        console.error('Supabase update address error:', error);
+        return res.status(500).json({ error: error.message });
+      }
+      res.json(data);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update address" });
+    }
+  });
+
+  app.delete("/api/addresses/:id", async (req, res) => {
+    try {
+      const { error } = await supabaseAdmin
+        .from('addresses')
+        .delete()
+        .eq('id', req.params.id);
+      
+      if (error) {
+        console.error('Supabase delete address error:', error);
+        return res.status(500).json({ error: error.message });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete address" });
     }
   });
 
