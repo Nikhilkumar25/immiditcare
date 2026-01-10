@@ -429,6 +429,7 @@ export async function registerRoutes(
   // Serviceable Areas - Admin only
   app.get("/api/admin/serviceable-areas", async (req, res) => {
     try {
+      // Select all columns to discover actual table structure
       const { data, error } = await supabaseAdmin
         .from('serviceable_areas')
         .select('*')
@@ -439,15 +440,17 @@ export async function registerRoutes(
         return res.status(500).json({ error: error.message });
       }
 
-      // Fetch GeoJSON for each area
-      const areasWithGeometry = await Promise.all(
-        (data || []).map(async (area) => {
-          const { data: geoData } = await supabaseAdmin.rpc('get_area_geojson', { area_id: area.id });
-          return { ...area, geometry: geoData };
-        })
-      );
+      // Return data with defaults for any missing columns the frontend expects
+      const areasWithDefaults = (data || []).map(area => ({
+        id: area.id,
+        name: area.name,
+        active: area.active ?? area.is_active ?? true,
+        createdAt: area.created_at || area.createdAt || new Date().toISOString(),
+        version: area.version ?? 1,
+        geometry: area.geometry || null,
+      }));
 
-      res.json(areasWithGeometry);
+      res.json(areasWithDefaults);
     } catch (error) {
       console.error('Failed to fetch serviceable areas:', error);
       res.status(500).json({ error: 'Failed to fetch serviceable areas' });
@@ -462,20 +465,46 @@ export async function registerRoutes(
         return res.status(400).json({ error: 'name and geometry are required' });
       }
 
-      // Insert using raw SQL to handle PostGIS geometry
-      const { data, error } = await supabaseAdmin.rpc('create_serviceable_area', {
-        p_name: name,
-        p_geometry: JSON.stringify(geometry),
-        p_active: active ?? true,
-        p_created_by: createdBy || null,
+      // Use raw SQL query to insert with PostGIS geometry
+      const geometryJson = JSON.stringify(geometry);
+      const { data, error } = await supabaseAdmin.rpc('exec_sql', {
+        query: `
+          INSERT INTO serviceable_areas (name, geometry, active, created_by)
+          VALUES ($1, ST_SetSRID(ST_GeomFromGeoJSON($2), 4326), $3, $4)
+          RETURNING id, name, active, created_at
+        `,
+        params: [name, geometryJson, active ?? true, createdBy || null]
       });
 
       if (error) {
-        console.error('Error creating serviceable area:', error);
-        return res.status(500).json({ error: error.message });
+        console.log('Raw SQL failed, trying simple RPC:', error.message);
+        
+        // Try simple RPC as fallback
+        const { data: rpcData, error: rpcError } = await supabaseAdmin.rpc('create_serviceable_area', {
+          p_name: name,
+          p_geometry: geometryJson,
+          p_active: active ?? true,
+          p_created_by: createdBy || null,
+        });
+
+        if (rpcError) {
+          console.error('RPC also failed:', rpcError.message);
+          return res.status(500).json({ 
+            error: 'Failed to save area. Database migration may be incomplete.',
+            details: rpcError.message 
+          });
+        }
+
+        return res.status(201).json({
+          ...rpcData,
+          geometry: geometryJson,
+        });
       }
 
-      res.status(201).json(data);
+      res.status(201).json({
+        ...data,
+        geometry: geometryJson,
+      });
     } catch (error) {
       console.error('Failed to create serviceable area:', error);
       res.status(500).json({ error: 'Failed to create serviceable area' });
