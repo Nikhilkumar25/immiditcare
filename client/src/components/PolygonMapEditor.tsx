@@ -90,9 +90,9 @@ function MapController({ geometry, onGeometryChange }: { geometry: any; onGeomet
       onGeometryChange(null);
     };
 
-    map.on(L.Draw.Event.CREATED as any, onCreated);
-    map.on(L.Draw.Event.EDITED as any, onEdited);
-    map.on(L.Draw.Event.DELETED as any, onDeleted);
+    map.on('draw:created', onCreated);
+    map.on('draw:edited', onEdited);
+    map.on('draw:deleted', onDeleted);
 
     // Load existing geometry if provided
     if (geometry && drawnItems) {
@@ -117,9 +117,9 @@ function MapController({ geometry, onGeometryChange }: { geometry: any; onGeomet
       if (drawnItemsRef.current) {
         map.removeLayer(drawnItemsRef.current);
       }
-      map.off(L.Draw.Event.CREATED as any, onCreated);
-      map.off(L.Draw.Event.EDITED as any, onEdited);
-      map.off(L.Draw.Event.DELETED as any, onDeleted);
+      map.off('draw:created', onCreated);
+      map.off('draw:edited', onEdited);
+      map.off('draw:deleted', onDeleted);
     };
   }, [map]);
 
