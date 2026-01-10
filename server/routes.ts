@@ -42,24 +42,31 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Profile ID is required" });
       }
       
-      // Check if profile exists to preserve role
+      // Check if profile exists
       const { data: existingProfile } = await supabaseAdmin
         .from('profiles')
-        .select('role')
+        .select('*')
         .eq('id', id)
         .single();
       
+      // Build update payload - never overwrite role from Supabase (master data)
+      const profileData: Record<string, any> = {
+        id,
+        phone: phone || null,
+        full_name: name || null,
+        age: age ? parseInt(age) : null,
+        gender: gender || null,
+        blood_group: bloodGroup || null,
+      };
+      
+      // Only set role for NEW profiles, never overwrite existing role
+      if (!existingProfile) {
+        profileData.role = 'user';
+      }
+      
       const { data, error } = await supabaseAdmin
         .from('profiles')
-        .upsert({
-          id,
-          phone: phone || null,
-          full_name: name || null,
-          age: age ? parseInt(age) : null,
-          gender: gender || null,
-          blood_group: bloodGroup || null,
-          role: existingProfile?.role || 'user',
-        }, { onConflict: 'id' })
+        .upsert(profileData, { onConflict: 'id' })
         .select()
         .single();
       
