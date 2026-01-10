@@ -96,6 +96,21 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
     return <Loader2 className="w-5 h-5 animate-spin" />;
   }
 
+  if (!user) {
+    return (
+      <div className="text-center py-6">
+        <MapPin className="w-10 h-10 text-gray-300 mx-auto mb-3" />
+        <p className="text-gray-600 mb-4">Sign in to save and manage your addresses</p>
+        <Button 
+          onClick={() => window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname)}
+          data-testid="button-login-address"
+        >
+          Sign In to Continue
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       {addresses.map((address) => (

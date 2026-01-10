@@ -1,21 +1,38 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useLocation } from 'wouter';
 import { Zap, Phone, Shield, ArrowRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/lib/auth-context';
 
 type Step = 'phone' | 'otp';
 
 export default function Login() {
+  const { user, profile } = useAuth();
+  const [, navigate] = useLocation();
   const [step, setStep] = useState<Step>('phone');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  console.log('Login component rendering, step:', step);
+  const getRedirectUrl = () => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('redirect') || '/';
+  };
+
+  useEffect(() => {
+    if (user) {
+      if (profile?.name) {
+        navigate(getRedirectUrl());
+      } else {
+        navigate('/complete-profile');
+      }
+    }
+  }, [user, profile]);
 
   const formatPhone = (value: string) => {
     const digits = value.replace(/\D/g, '');
@@ -81,10 +98,6 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary/5 via-white to-accent/5 flex items-center justify-center p-4">
-      {/* Debug indicator */}
-      <div className="fixed top-0 left-0 bg-red-600 text-white px-4 py-2 text-xs z-50">
-        Login Mounted - Step: {step}
-      </div>
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl gradient-primary mb-4">
