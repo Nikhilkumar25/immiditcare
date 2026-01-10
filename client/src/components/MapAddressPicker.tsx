@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import Map, { Marker, NavigationControl, GeolocateControl, MapLayerMouseEvent, MarkerDragEvent, GeolocateResultEvent } from 'react-map-gl';
+import Map, { Marker, NavigationControl, GeolocateControl, MapLayerMouseEvent, MarkerDragEvent, GeolocateResultEvent } from 'react-map-gl/mapbox';
 import { Search, MapPin, Loader2, Navigation } from 'lucide-react';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
@@ -224,7 +224,7 @@ export function MapAddressPicker({ onLocationSelect, initialLat, initialLng }: M
       <div className="relative rounded-lg overflow-hidden border border-gray-200" style={{ height: '400px' }}>
         <Map
           {...viewport}
-          onMove={(evt) => setViewport(evt.viewState)}
+          onMove={(evt: any) => setViewport(evt.viewState)}
           onClick={handleMapClick}
           mapboxAccessToken={MAPBOX_TOKEN}
           mapStyle="mapbox://styles/mapbox/streets-v12"

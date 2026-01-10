@@ -27,8 +27,8 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
     city: '',
     state: '',
     pincode: '',
-    lat: null as number | null,
-    lng: null as number | null,
+    latitude: null as string | null,
+    longitude: null as string | null,
     isDefault: false,
   });
 
@@ -82,8 +82,8 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
       city: '',
       state: '',
       pincode: '',
-      lat: null,
-      lng: null,
+      latitude: null,
+      longitude: null,
       isDefault: false 
     });
     setEditingId(null);
@@ -100,8 +100,8 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
       city: formData.city,
       state: formData.state,
       pincode: formData.pincode,
-      lat: formData.lat,
-      lng: formData.lng,
+      latitude: formData.latitude,
+      longitude: formData.longitude,
       isDefault: formData.isDefault,
     };
 
@@ -120,8 +120,8 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
       city: address.city || '',
       state: address.state || '',
       pincode: address.pincode || '',
-      lat: address.lat,
-      lng: address.lng,
+      latitude: address.latitude,
+      longitude: address.longitude,
       isDefault: address.isDefault || false,
     });
     setInputMode('manual');
@@ -142,8 +142,8 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
       city: location.city,
       state: location.state,
       pincode: location.pincode,
-      lat: location.lat,
-      lng: location.lng,
+      latitude: location.lat.toString(),
+      longitude: location.lng.toString(),
     });
   };
 
@@ -252,8 +252,8 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
                 )}
                 <MapAddressPicker 
                   onLocationSelect={handleMapLocationSelect}
-                  initialLat={formData.lat || undefined}
-                  initialLng={formData.lng || undefined}
+                  initialLat={formData.latitude ? parseFloat(formData.latitude) : undefined}
+                  initialLng={formData.longitude ? parseFloat(formData.longitude) : undefined}
                 />
               </TabsContent>
 
