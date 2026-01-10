@@ -1,9 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, FeatureGroup, useMap } from 'react-leaflet';
-import { EditControl } from 'react-leaflet-draw';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import 'leaflet-draw/dist/leaflet.draw.css';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -29,20 +27,113 @@ interface PolygonMapEditorProps {
   mode: 'create' | 'edit';
 }
 
-function ExistingPolygonLoader({ geometry }: { geometry: any }) {
+function DrawController({ 
+  geometry, 
+  onGeometryChange,
+  featureGroupRef 
+}: { 
+  geometry: any; 
+  onGeometryChange: (geo: any) => void;
+  featureGroupRef: React.RefObject<L.FeatureGroup | null>;
+}) {
   const map = useMap();
-  const layerRef = useRef<L.GeoJSON | null>(null);
+  const drawControlRef = useRef<any>(null);
+  const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    if (!geometry || !map) return;
+    if (!map) return;
 
-    if (layerRef.current) {
-      map.removeLayer(layerRef.current);
-    }
+    const initDraw = () => {
+      const globalL = (window as any).L;
+      
+      if (!globalL?.Control?.Draw) {
+        console.log('Leaflet.Draw not loaded yet, retrying...');
+        setTimeout(initDraw, 100);
+        return;
+      }
+
+      if (!featureGroupRef.current) {
+        setTimeout(initDraw, 100);
+        return;
+      }
+
+      if (drawControlRef.current) {
+        try {
+          map.removeControl(drawControlRef.current);
+        } catch (e) {}
+      }
+
+      const drawControl = new globalL.Control.Draw({
+        position: 'topright',
+        draw: {
+          rectangle: false,
+          circle: false,
+          circlemarker: false,
+          marker: false,
+          polyline: false,
+          polygon: {
+            allowIntersection: false,
+            showArea: true,
+            shapeOptions: {
+              color: '#10b981',
+              fillColor: '#10b981',
+              fillOpacity: 0.2,
+              weight: 2,
+            },
+          },
+        },
+        edit: {
+          featureGroup: featureGroupRef.current,
+        },
+      });
+
+      map.addControl(drawControl);
+      drawControlRef.current = drawControl;
+
+      map.on('draw:created', (e: any) => {
+        const layer = e.layer;
+        featureGroupRef.current?.addLayer(layer);
+        const geoJSON = layer.toGeoJSON();
+        onGeometryChange(geoJSON.geometry);
+      });
+
+      map.on('draw:edited', (e: any) => {
+        const layers = e.layers;
+        layers.eachLayer((layer: any) => {
+          const geoJSON = layer.toGeoJSON();
+          onGeometryChange(geoJSON.geometry);
+        });
+      });
+
+      map.on('draw:deleted', () => {
+        onGeometryChange(null);
+      });
+
+      setIsReady(true);
+    };
+
+    initDraw();
+
+    return () => {
+      if (drawControlRef.current) {
+        try {
+          map.removeControl(drawControlRef.current);
+        } catch (e) {}
+      }
+      map.off('draw:created');
+      map.off('draw:edited');
+      map.off('draw:deleted');
+    };
+  }, [map, featureGroupRef, onGeometryChange]);
+
+  useEffect(() => {
+    if (!isReady || !featureGroupRef.current || !geometry) return;
+
+    featureGroupRef.current.clearLayers();
 
     try {
-      const geoJsonData = typeof geometry === 'string' ? JSON.parse(geometry) : geometry;
-      const layer = L.geoJSON(geoJsonData, {
+      const geoData = typeof geometry === 'string' ? JSON.parse(geometry) : geometry;
+      const layer = L.geoJSON(geoData, {
         style: {
           color: '#10b981',
           fillColor: '#10b981',
@@ -50,23 +141,18 @@ function ExistingPolygonLoader({ geometry }: { geometry: any }) {
           weight: 2,
         },
       });
-      layer.addTo(map);
-      layerRef.current = layer;
+      layer.eachLayer((l) => {
+        featureGroupRef.current?.addLayer(l);
+      });
 
       const bounds = layer.getBounds();
       if (bounds.isValid()) {
         map.fitBounds(bounds, { padding: [50, 50] });
       }
     } catch (e) {
-      console.error('Error loading existing geometry:', e);
+      console.error('Error loading geometry:', e);
     }
-
-    return () => {
-      if (layerRef.current) {
-        map.removeLayer(layerRef.current);
-      }
-    };
-  }, [geometry, map]);
+  }, [geometry, isReady, map, featureGroupRef]);
 
   return null;
 }
@@ -75,7 +161,7 @@ export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: 
   const [name, setName] = useState('');
   const [geometry, setGeometry] = useState<any>(null);
   const [saving, setSaving] = useState(false);
-  const featureGroupRef = useRef<L.FeatureGroup>(null);
+  const featureGroupRef = useRef<L.FeatureGroup | null>(null);
 
   useEffect(() => {
     if (area && mode === 'edit') {
@@ -91,24 +177,6 @@ export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: 
       setGeometry(null);
     }
   }, [area, mode, open]);
-
-  const handleCreated = (e: any) => {
-    const layer = e.layer;
-    const geoJSON = layer.toGeoJSON();
-    setGeometry(geoJSON.geometry);
-  };
-
-  const handleEdited = (e: any) => {
-    const layers = e.layers;
-    layers.eachLayer((layer: any) => {
-      const geoJSON = layer.toGeoJSON();
-      setGeometry(geoJSON.geometry);
-    });
-  };
-
-  const handleDeleted = () => {
-    setGeometry(null);
-  };
 
   const handleSave = async () => {
     if (!name.trim()) {
@@ -168,31 +236,12 @@ export default function PolygonMapEditor({ open, onClose, onSave, area, mode }: 
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
               <FeatureGroup ref={featureGroupRef}>
-                <EditControl
-                  position="topright"
-                  onCreated={handleCreated}
-                  onEdited={handleEdited}
-                  onDeleted={handleDeleted}
-                  draw={{
-                    rectangle: false,
-                    circle: false,
-                    circlemarker: false,
-                    marker: false,
-                    polyline: false,
-                    polygon: {
-                      allowIntersection: false,
-                      showArea: true,
-                      shapeOptions: {
-                        color: '#10b981',
-                        fillColor: '#10b981',
-                        fillOpacity: 0.2,
-                        weight: 2,
-                      },
-                    },
-                  }}
+                <DrawController 
+                  geometry={mode === 'edit' ? geometry : null} 
+                  onGeometryChange={setGeometry}
+                  featureGroupRef={featureGroupRef}
                 />
               </FeatureGroup>
-              {mode === 'edit' && geometry && <ExistingPolygonLoader geometry={geometry} />}
             </MapContainer>
           </div>
 
