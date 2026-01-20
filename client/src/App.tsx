@@ -16,11 +16,12 @@ import NurseDashboard from "@/pages/NurseDashboard";
 import NurseApply from "@/pages/NurseApply";
 import NurseLogin from "@/pages/NurseLogin";
 import AdminDashboard from "@/pages/AdminDashboard";
-import InstantHelp from "@/pages/InstantHelp";
+import InstantCare from "@/pages/InstantCare";
 import Login from "@/pages/Login";
 import CompleteProfile from "@/pages/CompleteProfile";
 import Profile from "@/pages/Profile";
 import PatientFeedback from "@/pages/PatientFeedback";
+import VisitTracking from "@/pages/VisitTracking";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -35,11 +36,12 @@ function Router() {
         <Route path="/nurse/login" component={NurseLogin} />
         <Route path="/nurse/apply" component={NurseApply} />
         <Route path="/admin" component={AdminDashboard} />
-        <Route path="/instant-help" component={InstantHelp} />
+        <Route path="/instant-care" component={InstantCare} />
         <Route path="/login" component={Login} />
         <Route path="/complete-profile" component={CompleteProfile} />
         <Route path="/profile" component={Profile} />
         <Route path="/feedback/:bookingId" component={PatientFeedback} />
+        <Route path="/tracking/:bookingId" component={VisitTracking} />
         <Route component={NotFound} />
       </Switch>
     </AddressGuard>

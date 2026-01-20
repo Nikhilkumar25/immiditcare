@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Menu, X, Bell, User, Zap } from 'lucide-react';
+import { Menu, X, Bell, User, Zap, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useAddress } from '@/lib/address-context';
 
 export function Header() {
   const [location] = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { selectedAddress } = useAddress();
 
   const isActive = (path: string) => location === path;
 
@@ -28,8 +30,8 @@ export function Header() {
 
           <nav className="hidden md:flex items-center gap-1">
             <Link href="/">
-              <Button 
-                variant={isActive('/') ? 'secondary' : 'ghost'} 
+              <Button
+                variant={isActive('/') ? 'secondary' : 'ghost'}
                 size="sm"
                 data-testid="nav-home"
               >
@@ -37,8 +39,8 @@ export function Header() {
               </Button>
             </Link>
             <Link href="/bookings">
-              <Button 
-                variant={isActive('/bookings') ? 'secondary' : 'ghost'} 
+              <Button
+                variant={isActive('/bookings') ? 'secondary' : 'ghost'}
                 size="sm"
                 data-testid="nav-bookings"
               >
@@ -46,8 +48,8 @@ export function Header() {
               </Button>
             </Link>
             <Link href="/nurse">
-              <Button 
-                variant={isActive('/nurse') ? 'secondary' : 'ghost'} 
+              <Button
+                variant={isActive('/nurse') ? 'secondary' : 'ghost'}
                 size="sm"
                 data-testid="nav-nurse"
               >
@@ -55,8 +57,8 @@ export function Header() {
               </Button>
             </Link>
             <Link href="/admin">
-              <Button 
-                variant={isActive('/admin') ? 'secondary' : 'ghost'} 
+              <Button
+                variant={isActive('/admin') ? 'secondary' : 'ghost'}
                 size="sm"
                 data-testid="nav-admin"
               >
@@ -66,10 +68,10 @@ export function Header() {
           </nav>
 
           <div className="flex items-center gap-2">
-            <Link href="/instant-help">
+            <Link href="/instant-care">
               <Button size="sm" className="bg-red-500 hover:bg-red-600 text-white gap-1.5" data-testid="button-instant-help-header">
                 <Zap className="w-4 h-4" />
-                <span className="hidden sm:inline">Instant Help</span>
+                <span className="hidden sm:inline">Instant Care</span>
               </Button>
             </Link>
             <Button variant="ghost" size="icon" className="relative" data-testid="button-notifications">
@@ -95,10 +97,12 @@ export function Header() {
 
         {mobileMenuOpen && (
           <div className="md:hidden py-4 border-t border-gray-100">
-            <div className="flex items-center gap-2 mb-4 text-sm text-gray-600">
-              <MapPin className="w-4 h-4 text-primary" />
-              <span>{currentAddress.full}</span>
-            </div>
+            {selectedAddress && (
+              <div className="flex items-center gap-2 mb-4 text-sm text-gray-600">
+                <MapPin className="w-4 h-4 text-primary" />
+                <span>{selectedAddress.full}</span>
+              </div>
+            )}
             <nav className="flex flex-col gap-1">
               <Link href="/" onClick={() => setMobileMenuOpen(false)}>
                 <Button variant="ghost" className="w-full justify-start">Services</Button>

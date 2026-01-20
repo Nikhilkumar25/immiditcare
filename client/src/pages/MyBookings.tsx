@@ -4,12 +4,12 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { 
-  Calendar, 
-  Clock, 
-  MapPin, 
-  Star, 
-  RotateCcw, 
+import {
+  Calendar,
+  Clock,
+  MapPin,
+  Star,
+  RotateCcw,
   ChevronRight,
   MessageSquare,
   Phone,
@@ -19,15 +19,17 @@ import { format } from 'date-fns';
 import { Link } from 'wouter';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth-context';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabaseApi } from '@/lib/supabase-api';
 import type { Booking } from '@shared/schema';
+import { PaymentBarrier } from '@/components/PaymentBarrier';
 
 const statusColors = {
   pending: 'bg-amber-100 text-amber-700',
   confirmed: 'bg-blue-100 text-blue-700',
   'in-progress': 'bg-purple-100 text-purple-700',
   completed: 'bg-green-100 text-green-700',
+  'awaiting_payment': 'bg-pink-100 text-pink-700',
   cancelled: 'bg-gray-100 text-gray-600',
 };
 
@@ -36,12 +38,15 @@ const statusLabels = {
   confirmed: 'Confirmed',
   'in-progress': 'In Progress',
   completed: 'Completed',
+  'awaiting_payment': 'Awaiting Payment',
   cancelled: 'Cancelled',
 };
 
 export default function MyBookings() {
   const [activeTab, setActiveTab] = useState('upcoming');
+  const [payingBooking, setPayingBooking] = useState<Booking | null>(null);
   const { user } = useAuth();
+  const queryClient = useQueryClient();
 
   const { data: bookings = [], isLoading } = useQuery({
     queryKey: ['bookings', user?.id],
@@ -49,10 +54,10 @@ export default function MyBookings() {
     enabled: !!user?.id,
   });
 
-  const upcomingBookings = bookings.filter(b => 
-    b.status === 'pending' || b.status === 'confirmed' || b.status === 'in-progress'
+  const upcomingBookings = bookings.filter(b =>
+    b.status === 'pending' || b.status === 'confirmed' || b.status === 'in-progress' || b.status === 'awaiting_payment'
   );
-  const pastBookings = bookings.filter(b => 
+  const pastBookings = bookings.filter(b =>
     b.status === 'completed' || b.status === 'cancelled'
   );
 
@@ -70,7 +75,7 @@ export default function MyBookings() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Header />
-      
+
       <div className="max-w-3xl mx-auto px-4 py-8">
         <h1 className="text-2xl font-bold text-gray-900 mb-6">My Bookings</h1>
 
@@ -98,7 +103,7 @@ export default function MyBookings() {
               </Card>
             ) : (
               upcomingBookings.map(booking => (
-                <BookingCard key={booking.id} booking={booking} />
+                <BookingCard key={booking.id} booking={booking} onPay={setPayingBooking} />
               ))
             )}
           </TabsContent>
@@ -114,24 +119,34 @@ export default function MyBookings() {
               </Card>
             ) : (
               pastBookings.map(booking => (
-                <BookingCard key={booking.id} booking={booking} isPast />
+                <BookingCard key={booking.id} booking={booking} isPast onPay={setPayingBooking} />
               ))
             )}
           </TabsContent>
+          {payingBooking && (
+            <PaymentBarrier
+              booking={payingBooking}
+              onSuccess={() => {
+                setPayingBooking(null);
+                queryClient.invalidateQueries({ queryKey: ['bookings'] });
+              }}
+            />
+          )}
         </Tabs>
       </div>
     </div>
   );
 }
 
-function BookingCard({ booking, isPast = false }: { booking: Booking, isPast?: boolean }) {
+function BookingCard({ booking, isPast = false, onPay }: { booking: Partial<Booking>, isPast?: boolean, onPay?: (b: any) => void }) {
+  const isAwaitingPayment = booking.status === 'awaiting_payment';
   return (
     <Card className="overflow-hidden" data-testid={`booking-${booking.id}`}>
       <div className="p-5">
         <div className="flex items-start justify-between mb-4">
           <div>
             <h3 className="font-semibold text-gray-900">{booking.serviceName}</h3>
-            <p className="text-sm text-gray-500 mt-0.5">Booking ID: {booking.id.slice(0, 8)}</p>
+            <p className="text-sm text-gray-500 mt-0.5">Booking ID: {booking.id?.slice(0, 8)}</p>
           </div>
           <Badge className={cn('border-0', statusColors[booking.status as keyof typeof statusColors])}>
             {statusLabels[booking.status as keyof typeof statusLabels]}
@@ -141,7 +156,7 @@ function BookingCard({ booking, isPast = false }: { booking: Booking, isPast?: b
         <div className="space-y-3 mb-4">
           <div className="flex items-center gap-3 text-sm">
             <Calendar className="w-4 h-4 text-gray-400" />
-            <span>{format(new Date(booking.scheduledDate), 'EEE, MMM d, yyyy')}</span>
+            <span>{booking.scheduledDate ? format(new Date(booking.scheduledDate), 'EEE, MMM d, yyyy') : 'No Date'}</span>
             <span className="text-gray-300">•</span>
             <Clock className="w-4 h-4 text-gray-400" />
             <span>{booking.scheduledTime}</span>
@@ -154,8 +169,8 @@ function BookingCard({ booking, isPast = false }: { booking: Booking, isPast?: b
               <span className="font-bold text-primary">N</span>
             </div>
             <div className="flex-1">
-              <p className="font-medium text-gray-900">Assigned Nurse</p>
-              <p className="text-sm text-gray-500">ID: {booking.nurseId.slice(0, 8)}</p>
+              <p className="font-medium text-gray-900">{(booking as any).nurse?.name || 'Assigned Nurse'}</p>
+              <p className="text-sm text-gray-500">{(booking as any).nurse?.phone ? `+91 ${(booking as any).nurse.phone}` : `ID: ${booking.nurseId?.slice(0, 8)}`}</p>
             </div>
             {!isPast && (
               <div className="flex gap-2">
@@ -175,12 +190,22 @@ function BookingCard({ booking, isPast = false }: { booking: Booking, isPast?: b
             <span className="text-sm text-gray-500">Total</span>
             <p className="font-bold text-primary">₹{booking.totalPrice}</p>
           </div>
-          
-          {isPast && booking.status === 'completed' ? (
+
+          {isAwaitingPayment ? (
+            <Button
+              size="sm"
+              className="bg-pink-600 hover:bg-pink-700 font-bold"
+              onClick={() => onPay?.(booking)}
+              data-testid={`button-pay-${booking.id}`}
+            >
+              Pay Now
+              <ChevronRight className="w-4 h-4 ml-1" />
+            </Button>
+          ) : isPast && booking.status === 'completed' ? (
             <div className="flex gap-2">
               <Link href={`/feedback/${booking.id}`}>
-                <Button 
-                  variant="outline" 
+                <Button
+                  variant="outline"
                   size="sm"
                   data-testid={`button-rate-${booking.id}`}
                 >
@@ -196,10 +221,12 @@ function BookingCard({ booking, isPast = false }: { booking: Booking, isPast?: b
               </Link>
             </div>
           ) : (
-            <Button variant="ghost" size="sm" data-testid={`button-details-${booking.id}`}>
-              View Details
-              <ChevronRight className="w-4 h-4 ml-1" />
-            </Button>
+            <Link href={`/tracking/${booking.id}`}>
+              <Button variant="ghost" size="sm" data-testid={`button-details-${booking.id}`}>
+                View Details
+                <ChevronRight className="w-4 h-4 ml-1" />
+              </Button>
+            </Link>
           )}
         </div>
       </div>

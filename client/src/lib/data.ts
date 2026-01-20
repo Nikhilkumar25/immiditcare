@@ -8,6 +8,7 @@ export interface Service {
   category: string;
   prescriptionRequired: boolean;
   popular?: boolean;
+  active?: boolean;
   addOns?: AddOn[];
 }
 
@@ -54,6 +55,8 @@ export interface Address {
   label: string;
   full: string;
   landmark?: string;
+  latitude?: string;
+  longitude?: string;
 }
 
 export const services: Service[] = [
@@ -195,12 +198,16 @@ export const savedAddresses: Address[] = [
     label: 'Home',
     full: '42, Maple Street, Koramangala, Bangalore - 560034',
     landmark: 'Near Jyoti Nivas College',
+    latitude: '12.9352',
+    longitude: '77.6245',
   },
   {
     id: 'addr-2',
     label: 'Office',
     full: '5th Floor, Tech Park, Whitefield, Bangalore - 560066',
     landmark: 'ITPL Main Road',
+    latitude: '12.9698',
+    longitude: '77.7500',
   },
 ];
 
@@ -213,7 +220,7 @@ export const generateTimeSlots = (date: Date): TimeSlot[] => {
   for (let hour = 7; hour <= 20; hour++) {
     const isAvailable = !isToday || hour > currentHour + 1;
     const isPeakHour = (hour >= 9 && hour <= 11) || (hour >= 17 && hour <= 19);
-    
+
     slots.push({
       id: `slot-${hour}`,
       time: `${hour.toString().padStart(2, '0')}:00`,

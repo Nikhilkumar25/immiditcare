@@ -10,6 +10,9 @@ interface BookingState {
   addOns: AddOn[];
   prescriptionFile: File | null;
   assignedNurse: Nurse | null;
+  needsConsultation: boolean;
+  consultationType: 'pre-service' | 'during-service' | null;
+  consultationPrice: number;
 }
 
 interface BookingContextType {
@@ -20,6 +23,7 @@ interface BookingContextType {
   setAddress: (address: Address) => void;
   toggleAddOn: (addOn: AddOn) => void;
   setPrescription: (file: File | null) => void;
+  setNeedsConsultation: (needs: boolean, type?: 'pre-service' | 'during-service', price?: number) => void;
   getTotalPrice: () => number;
   reset: () => void;
 }
@@ -32,6 +36,9 @@ const initialState: BookingState = {
   addOns: [],
   prescriptionFile: null,
   assignedNurse: null,
+  needsConsultation: false,
+  consultationType: null,
+  consultationPrice: 0,
 };
 
 const BookingContext = createContext<BookingContextType | null>(null);
@@ -48,7 +55,14 @@ export function BookingProvider({ children }: { children: ReactNode }) {
   }, [selectedAddress, state.address]);
 
   const setService = (service: Service) => {
-    setState(prev => ({ ...prev, service, addOns: [] }));
+    setState(prev => ({
+      ...prev,
+      service,
+      addOns: [],
+      needsConsultation: false,
+      consultationType: null,
+      consultationPrice: 0
+    }));
   };
 
   const setDate = (date: Date) => {
@@ -74,7 +88,17 @@ export function BookingProvider({ children }: { children: ReactNode }) {
   };
 
   const setPrescription = (file: File | null) => {
-    setState(prev => ({ ...prev, prescriptionFile: file }));
+    setState(prev => ({ ...prev, prescriptionFile: file, needsConsultation: false }));
+  };
+
+  const setNeedsConsultation = (needs: boolean, type: 'pre-service' | 'during-service' | null = 'pre-service', price: number = 299) => {
+    setState(prev => ({
+      ...prev,
+      needsConsultation: needs,
+      consultationType: needs ? type : null,
+      consultationPrice: needs ? price : 0,
+      prescriptionFile: needs ? null : prev.prescriptionFile
+    }));
   };
 
   const getTotalPrice = () => {
@@ -83,6 +107,9 @@ export function BookingProvider({ children }: { children: ReactNode }) {
     state.addOns.forEach(addOn => {
       total += addOn.price;
     });
+    if (state.needsConsultation) {
+      total += state.consultationPrice;
+    }
     if (state.selectedSlot?.surge) {
       total = Math.round(total * state.selectedSlot.surge);
     }
@@ -105,6 +132,7 @@ export function BookingProvider({ children }: { children: ReactNode }) {
       setAddress,
       toggleAddOn,
       setPrescription,
+      setNeedsConsultation,
       getTotalPrice,
       reset,
     }}>

@@ -1,7 +1,8 @@
 import express, { type Request, Response, NextFunction } from "express";
-import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
+import dns from "node:dns";
+import { URL } from "url";
 
 const app = express();
 const httpServer = createServer(app);
@@ -60,6 +61,27 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  // Fix for ECONNREFUSED on IPv6: Manually resolve DB host to IPv4
+  try {
+    if (process.env.DATABASE_URL) {
+      const url = new URL(process.env.DATABASE_URL);
+      if (url.hostname !== 'localhost' && url.hostname !== '127.0.0.1') {
+        console.log(`[DNS] Resolving DB host ${url.hostname} to IPv4...`);
+        const addresses = await dns.promises.resolve4(url.hostname);
+        if (addresses && addresses.length > 0) {
+          const ip = addresses[0];
+          console.log(`[DNS] Resolved ${url.hostname} to ${ip}`);
+          url.hostname = ip;
+          process.env.DATABASE_URL = url.toString();
+        }
+      }
+    }
+  } catch (e) {
+    console.error("[DNS] Failed to resolve DB IPv4:", e);
+  }
+
+  // Import routes AFTER updating DATABASE_URL so db.ts uses the IP
+  const { registerRoutes } = await import("./routes");
   await registerRoutes(httpServer, app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
@@ -89,7 +111,6 @@ app.use((req, res, next) => {
     {
       port,
       host: "0.0.0.0",
-      reusePort: true,
     },
     () => {
       log(`serving on port ${port}`);

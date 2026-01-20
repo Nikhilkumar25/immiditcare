@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { 
-  Zap, 
-  MapPin, 
-  Phone, 
-  Clock, 
-  Shield, 
+import {
+  Zap,
+  MapPin,
+  Phone,
+  Clock,
+  Shield,
   ArrowLeft,
   CheckCircle2,
   AlertTriangle,
@@ -14,6 +14,9 @@ import {
   Star,
   MessageSquare
 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { supabaseApi } from '@/lib/supabase-api';
+import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -21,8 +24,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { savedAddresses, nurses } from '@/lib/data';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/lib/auth-context';
+import { useEffect } from 'react';
 
 type Step = 'issue' | 'location' | 'searching' | 'matched' | 'arriving';
 
@@ -35,22 +39,81 @@ const emergencyIssues = [
   { id: 'other', label: 'Other Urgent Care', icon: '🏥', eta: '20-30 min' },
 ];
 
-export default function InstantHelp() {
+export default function InstantCare() {
   const [, navigate] = useLocation();
+  const { user } = useAuth();
   const [step, setStep] = useState<Step>('issue');
   const [selectedIssue, setSelectedIssue] = useState<string | null>(null);
-  const [selectedAddress, setSelectedAddress] = useState(savedAddresses[0]);
+  const [selectedAddress, setSelectedAddress] = useState<any>(null);
   const [additionalInfo, setAdditionalInfo] = useState('');
   const [contactPhone, setContactPhone] = useState('');
+  const [matchedNurse, setMatchedNurse] = useState<any>(null);
+  const { toast } = useToast();
+
+  const { data: services } = useQuery({
+    queryKey: ['services'],
+    queryFn: () => supabaseApi.getServices(),
+  });
+
+  const { data: addresses = [] } = useQuery({
+    queryKey: ['addresses', user?.id],
+    queryFn: () => user?.id ? supabaseApi.getUserAddresses(user.id) : Promise.resolve([]),
+    enabled: !!user?.id,
+  });
+
+  useEffect(() => {
+    if (addresses.length > 0 && !selectedAddress) {
+      setSelectedAddress(addresses[0]);
+    }
+  }, [addresses, selectedAddress]);
 
   const selectedIssueData = emergencyIssues.find(i => i.id === selectedIssue);
-  const assignedNurse = nurses[0];
 
-  const handleConfirmLocation = () => {
+  const handleConfirmLocation = async () => {
+    if (!selectedAddress) {
+      toast({ title: "Address required", description: "Please select an address.", variant: "destructive" });
+      return;
+    }
     setStep('searching');
-    setTimeout(() => {
-      setStep('matched');
-    }, 3000);
+
+    // Find a service ID that matches requirements (mock logic for now - picking first available or specific)
+    // Ideally we map selectedIssue to a real service ID
+    const serviceId = services?.[0]?.id;
+
+    if (!serviceId) {
+      toast({ title: "Error", description: "Service configuration error.", variant: "destructive" });
+      setStep('location');
+      return;
+    }
+
+    try {
+      const res = await supabaseApi.checkServiceAvailability(
+        parseFloat(selectedAddress.latitude || '0'),
+        parseFloat(selectedAddress.longitude || '0'),
+        serviceId
+      );
+
+      if (!res.serviceable || !res.availableProviders || res.availableProviders.length === 0) {
+        toast({
+          title: "No Nurses Nearby",
+          description: res.message || "We couldn't find any available nurses in your area right now.",
+          variant: "destructive"
+        });
+        setStep('location');
+        return;
+      }
+
+      setMatchedNurse(res.availableProviders[0]);
+      // Simulate search delay for effect
+      setTimeout(() => {
+        setStep('matched');
+      }, 2000);
+
+    } catch (error) {
+      console.error(error);
+      toast({ title: "Error", description: "Failed to search for nurses.", variant: "destructive" });
+      setStep('location');
+    }
   };
 
   const handleConfirmNurse = () => {
@@ -62,9 +125,9 @@ export default function InstantHelp() {
       <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-red-100">
         <div className="max-w-lg mx-auto px-4 py-4">
           <div className="flex items-center gap-4">
-            <Button 
-              variant="ghost" 
-              size="icon" 
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={() => step === 'issue' ? navigate('/') : setStep('issue')}
               data-testid="button-back"
             >
@@ -75,7 +138,7 @@ export default function InstantHelp() {
                 <div className="w-8 h-8 rounded-lg bg-red-500 flex items-center justify-center">
                   <Zap className="w-4 h-4 text-white" />
                 </div>
-                <h1 className="font-bold text-gray-900">Instant Help</h1>
+                <h1 className="font-bold text-gray-900">Instant Care</h1>
               </div>
               <p className="text-sm text-gray-500">Get a nurse in minutes</p>
             </div>
@@ -105,8 +168,8 @@ export default function InstantHelp() {
                   onClick={() => setSelectedIssue(issue.id)}
                   className={cn(
                     "flex items-center gap-4 p-4 rounded-xl border-2 text-left transition-all",
-                    selectedIssue === issue.id 
-                      ? "border-red-500 bg-red-50" 
+                    selectedIssue === issue.id
+                      ? "border-red-500 bg-red-50"
                       : "border-gray-100 hover:border-red-200 bg-white"
                   )}
                   data-testid={`issue-${issue.id}`}
@@ -143,7 +206,7 @@ export default function InstantHelp() {
               </div>
             </Card>
 
-            <Button 
+            <Button
               className="w-full h-14 text-lg bg-red-500 hover:bg-red-600"
               disabled={!selectedIssue}
               onClick={() => setStep('location')}
@@ -164,34 +227,42 @@ export default function InstantHelp() {
 
             <Card className="p-5">
               <h3 className="font-semibold text-gray-900 mb-4">Select Address</h3>
-              <RadioGroup 
-                value={selectedAddress.id} 
-                onValueChange={(val) => {
-                  const addr = savedAddresses.find(a => a.id === val);
-                  if (addr) setSelectedAddress(addr);
-                }}
-              >
-                {savedAddresses.map(addr => (
-                  <div 
-                    key={addr.id}
-                    className={cn(
-                      "flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all",
-                      selectedAddress.id === addr.id ? "border-red-500 bg-red-50" : "border-gray-100"
-                    )}
-                    onClick={() => setSelectedAddress(addr)}
-                    data-testid={`address-${addr.id}`}
-                  >
-                    <RadioGroupItem value={addr.id} className="mt-1" />
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-red-500" />
-                        <span className="font-medium text-gray-900">{addr.label}</span>
+              {addresses.length === 0 ? (
+                <div className="text-center py-4 border-2 border-dashed rounded-xl">
+                  <p className="text-muted-foreground mb-2">No saved addresses found.</p>
+                  <Link href="/profile">
+                    <Button variant="outline" size="sm">Manage Addresses</Button>
+                  </Link>
+                </div>
+              ) : (
+                <RadioGroup
+                  value={selectedAddress?.id}
+                  onValueChange={(val) => {
+                    const addr = addresses.find((a: any) => a.id === val);
+                    if (addr) setSelectedAddress(addr);
+                  }}
+                >
+                  {addresses.map((addr: any) => (
+                    <div
+                      key={addr.id}
+                      className={cn(
+                        "flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all",
+                        selectedAddress?.id === addr.id ? "border-red-500 bg-red-50" : "border-gray-100"
+                      )}
+                      onClick={() => setSelectedAddress(addr)}
+                    >
+                      <RadioGroupItem value={addr.id} className="mt-1" />
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-4 h-4 text-red-500" />
+                          <span className="font-medium text-gray-900">{addr.label}</span>
+                        </div>
+                        <p className="text-sm text-gray-500 mt-1">{addr.full}</p>
                       </div>
-                      <p className="text-sm text-gray-500 mt-1">{addr.full}</p>
                     </div>
-                  </div>
-                ))}
-              </RadioGroup>
+                  ))}
+                </RadioGroup>
+              )}
             </Card>
 
             <Card className="p-5">
@@ -199,7 +270,7 @@ export default function InstantHelp() {
               <div className="space-y-4">
                 <div>
                   <Label htmlFor="phone">Phone Number (for nurse to contact)</Label>
-                  <Input 
+                  <Input
                     id="phone"
                     type="tel"
                     value={contactPhone}
@@ -211,7 +282,7 @@ export default function InstantHelp() {
                 </div>
                 <div>
                   <Label htmlFor="info">Additional Information (optional)</Label>
-                  <Textarea 
+                  <Textarea
                     id="info"
                     value={additionalInfo}
                     onChange={(e) => setAdditionalInfo(e.target.value)}
@@ -232,7 +303,7 @@ export default function InstantHelp() {
               </div>
             </div>
 
-            <Button 
+            <Button
               className="w-full h-14 text-lg bg-red-500 hover:bg-red-600"
               onClick={handleConfirmLocation}
               data-testid="button-find-nurse"
@@ -274,16 +345,20 @@ export default function InstantHelp() {
 
             <Card className="p-5">
               <div className="flex items-center gap-4 mb-4">
-                <div className="w-16 h-16 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center">
-                  <span className="text-2xl font-bold text-primary">{assignedNurse.name[0]}</span>
+                <div className="w-16 h-16 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center overflow-hidden">
+                  {matchedNurse?.photo_url ? (
+                    <img src={matchedNurse.photo_url} alt={matchedNurse.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="text-2xl font-bold text-primary">{matchedNurse?.name?.[0]}</span>
+                  )}
                 </div>
                 <div className="flex-1">
-                  <h3 className="font-bold text-lg text-gray-900">{assignedNurse.name}</h3>
-                  <p className="text-sm text-gray-500">{assignedNurse.experience} experience</p>
+                  <h3 className="font-bold text-lg text-gray-900">{matchedNurse?.name}</h3>
+                  <p className="text-sm text-gray-500">{matchedNurse?.experience} experience</p>
                   <div className="flex items-center gap-2 mt-1">
                     <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                    <span className="font-medium">{assignedNurse.rating}</span>
-                    <span className="text-xs text-gray-400">({assignedNurse.reviews} reviews)</span>
+                    <span className="font-medium">{matchedNurse?.rating || 'New'}</span>
+                    <span className="text-xs text-gray-400">({matchedNurse?.reviews || 0} reviews)</span>
                   </div>
                 </div>
               </div>
@@ -337,7 +412,7 @@ export default function InstantHelp() {
               <p className="text-xs text-gray-400 mt-3">Final amount based on services provided. Pay after completion.</p>
             </Card>
 
-            <Button 
+            <Button
               className="w-full h-14 text-lg bg-red-500 hover:bg-red-600"
               onClick={handleConfirmNurse}
               data-testid="button-confirm-nurse"
@@ -367,14 +442,18 @@ export default function InstantHelp() {
 
             <Card className="p-5">
               <div className="flex items-center gap-4 mb-4">
-                <div className="w-14 h-14 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center">
-                  <span className="text-xl font-bold text-primary">{assignedNurse.name[0]}</span>
+                <div className="w-14 h-14 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center overflow-hidden">
+                  {matchedNurse?.photo_url ? (
+                    <img src={matchedNurse.photo_url} alt={matchedNurse.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="text-xl font-bold text-primary">{matchedNurse?.name?.[0]}</span>
+                  )}
                 </div>
                 <div className="flex-1">
-                  <h3 className="font-bold text-gray-900">{assignedNurse.name}</h3>
+                  <h3 className="font-bold text-gray-900">{matchedNurse?.name}</h3>
                   <div className="flex items-center gap-1 text-sm text-gray-500">
                     <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                    <span>{assignedNurse.rating}</span>
+                    <span>{matchedNurse?.rating || 'New'}</span>
                   </div>
                 </div>
                 <Button variant="outline" size="icon" className="rounded-full">

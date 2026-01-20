@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
 import { useParams, useLocation } from 'wouter';
 import { format, addDays } from 'date-fns';
-import { 
-  ArrowLeft, 
-  Clock, 
-  FileText, 
-  ChevronRight, 
-  MapPin, 
+import {
+  ArrowLeft,
+  Clock,
+  FileText,
+  ChevronRight,
+  MapPin,
   Plus,
   Check,
   Upload,
   AlertCircle,
   Zap,
-  Star
+  Star,
+  Stethoscope,
+  Loader2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -37,8 +39,8 @@ type BookingStep = 'service' | 'datetime' | 'address' | 'review';
 export default function BookService() {
   const { serviceId } = useParams<{ serviceId: string }>();
   const [, navigate] = useLocation();
-  const { state, setService, setDate, setSlot, setAddress, toggleAddOn, getTotalPrice } = useBooking();
-  
+  const { state, setService, setDate, setSlot, setAddress, toggleAddOn, setNeedsConsultation, setPrescription, getTotalPrice } = useBooking();
+
   const [step, setStep] = useState<BookingStep>('service');
   const [dates, setDates] = useState<Date[]>([]);
   const [timeSlots, setTimeSlots] = useState<TimeSlot[]>([]);
@@ -47,12 +49,19 @@ export default function BookService() {
   const [patientName, setPatientName] = useState('');
   const [patientPhone, setPatientPhone] = useState('');
   const [notes, setNotes] = useState('');
+  const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
+  const [matchedProviders, setMatchedProviders] = useState<any[]>([]);
 
-  const service = services.find(s => s.id === serviceId);
+  // Fetch service from API
+  const { data: service, isLoading: serviceLoading } = useQuery({
+    queryKey: ['service', serviceId],
+    queryFn: () => supabaseApi.getService(serviceId!),
+    enabled: !!serviceId,
+  });
 
   useEffect(() => {
     if (service) {
-      setService(service);
+      setService(service as any);
     }
     const nextDays = Array.from({ length: 7 }, (_, i) => addDays(new Date(), i));
     setDates(nextDays);
@@ -63,6 +72,14 @@ export default function BookService() {
       setTimeSlots(generateTimeSlots(state.selectedDate));
     }
   }, [state.selectedDate]);
+
+  if (serviceLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   if (!service) {
     return (
@@ -81,7 +98,42 @@ export default function BookService() {
 
   const currentStepIndex = steps.findIndex(s => s.id === step);
 
-  const goToNextStep = () => {
+  const goToNextStep = async () => {
+    if (step === 'address') {
+      if (!state.address?.latitude || !state.address?.longitude) {
+        toast({ title: "Invalid Address", description: "Address missing location data.", variant: "destructive" });
+        return;
+      }
+
+      setIsCheckingAvailability(true);
+      try {
+        const res = await supabaseApi.checkServiceAvailability(
+          parseFloat(state.address.latitude),
+          parseFloat(state.address.longitude),
+          service.id
+        );
+
+        if (!res.serviceable || !res.availableProviders || res.availableProviders.length === 0) {
+          toast({
+            title: "Service Unavailable",
+            description: res.message || "We don't have nurses in this area yet.",
+            variant: "destructive"
+          });
+          // Optional: don't proceed if no providers
+          return;
+        }
+
+        setMatchedProviders(res.availableProviders);
+        setStep('review');
+      } catch (error) {
+        console.error(error);
+        toast({ title: "Error", description: "Failed to check availability.", variant: "destructive" });
+      } finally {
+        setIsCheckingAvailability(false);
+      }
+      return;
+    }
+
     const nextIndex = currentStepIndex + 1;
     if (nextIndex < steps.length) {
       setStep(steps[nextIndex].id as BookingStep);
@@ -100,7 +152,7 @@ export default function BookService() {
   const canProceed = () => {
     switch (step) {
       case 'service':
-        return !service.prescriptionRequired || prescriptionUploaded;
+        return !service.prescriptionRequired || state.prescriptionFile || state.needsConsultation;
       case 'datetime':
         return state.selectedDate && state.selectedSlot;
       case 'address':
@@ -113,19 +165,22 @@ export default function BookService() {
   };
 
   const { user } = useAuth();
-  
+
   const createBookingMutation = useMutation({
     mutationFn: async () => {
       if (!user?.id || !service || !state.selectedDate || !state.selectedSlot || !state.address) {
         throw new Error('Missing required booking data');
       }
 
-      const nurses = await supabaseApi.getNurses(true);
-      const assignedNurse = nurses[0];
+      // const nurses = await supabaseApi.getNurses(true);
+      // const assignedNurse = nurses[0];
+      const assignedNurse = matchedProviders[0];
+
+      if (!assignedNurse) throw new Error("No nurse assigned for this booking");
 
       return supabaseApi.createBooking({
         userId: user.id,
-        nurseId: assignedNurse?.id || null,
+        nurseId: assignedNurse.id,
         addressId: state.address.id || null,
         serviceType: service.category,
         serviceName: service.name,
@@ -135,9 +190,13 @@ export default function BookService() {
         basePrice: service.basePrice,
         addons: state.addOns.map(a => a.name),
         totalPrice: getTotalPrice(),
-        prescriptionUrl: prescriptionUploaded ? 'uploaded' : null,
+        prescriptionUrl: state.prescriptionFile ? 'uploaded' : null,
+        prescriptionStatus: state.prescriptionFile ? 'pending' : (state.needsConsultation ? 'none' : 'none'),
+        needsConsultation: state.needsConsultation,
+        consultationType: state.consultationType,
+        consultationPrice: state.consultationPrice,
         patientNotes: notes,
-        status: 'confirmed',
+        status: state.needsConsultation && state.consultationType === 'pre-service' ? 'pending' : 'confirmed',
       });
     },
     onSuccess: () => {
@@ -176,7 +235,7 @@ export default function BookService() {
 
           <div className="flex gap-1 mt-4">
             {steps.map((s, i) => (
-              <div 
+              <div
                 key={s.id}
                 className={cn(
                   "flex-1 h-1 rounded-full transition-colors",
@@ -217,57 +276,83 @@ export default function BookService() {
 
             {service.prescriptionRequired && (
               <Card className="p-5">
-                <div className="flex items-start gap-3 mb-4">
+                <div className="flex items-start gap-3 mb-6">
                   <AlertCircle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
                   <div>
                     <h3 className="font-semibold text-gray-900">Prescription Required</h3>
-                    <p className="text-sm text-gray-500">This service requires a valid prescription from a licensed doctor.</p>
+                    <p className="text-sm text-gray-500">How would you like to provide the prescription?</p>
                   </div>
                 </div>
-                
-                {!prescriptionUploaded ? (
-                  <label className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:border-primary/50 transition-colors">
-                    <Upload className="w-10 h-10 text-gray-400 mb-3" />
-                    <span className="font-medium text-gray-700">Upload Prescription</span>
-                    <span className="text-sm text-gray-400 mt-1">PDF, JPG or PNG (max 5MB)</span>
-                    <input 
-                      type="file" 
-                      className="hidden" 
+
+                <div className="space-y-4">
+                  <Card
+                    className={cn(
+                      "p-4 border-2 cursor-pointer transition-all",
+                      state.prescriptionFile ? "border-primary bg-primary/5 shadow-md" : "border-gray-100"
+                    )}
+                    onClick={() => document.getElementById('prescription-upload')?.click()}
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+                        <Upload className="w-5 h-5 text-primary" />
+                      </div>
+                      <div className="flex-1">
+                        <p className="font-medium">Upload Existing Prescription</p>
+                        <p className="text-xs text-muted-foreground">PDF or Image</p>
+                      </div>
+                      {state.prescriptionFile && <Check className="w-5 h-5 text-primary" />}
+                    </div>
+                    <input
+                      id="prescription-upload"
+                      type="file"
+                      className="hidden"
                       accept=".pdf,.jpg,.jpeg,.png"
-                      onChange={() => setPrescriptionUploaded(true)}
-                      data-testid="input-prescription"
+                      onChange={(e) => e.target.files && setPrescription(e.target.files[0])}
                     />
-                  </label>
-                ) : (
-                  <div className="flex items-center gap-3 p-4 bg-green-50 rounded-xl">
-                    <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
-                      <Check className="w-5 h-5 text-green-600" />
+                  </Card>
+
+                  <div className="relative py-2">
+                    <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
+                    <div className="relative flex justify-center text-xs uppercase"><span className="bg-white px-2 text-muted-foreground">Or</span></div>
+                  </div>
+
+                  <Card
+                    className={cn(
+                      "p-4 border-2 cursor-pointer transition-all",
+                      state.needsConsultation ? "border-primary bg-primary/5 shadow-md" : "border-gray-100"
+                    )}
+                    onClick={() => setNeedsConsultation(true, 'pre-service', 299)}
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center">
+                        <Stethoscope className="w-5 h-5 text-emerald-600" />
+                      </div>
+                      <div className="flex-1">
+                        <p className="font-medium">Book Doctor Consultation</p>
+                        <p className="text-xs text-muted-foreground">Instant consult for ₹299</p>
+                      </div>
+                      {state.needsConsultation && <Check className="w-5 h-5 text-emerald-600" />}
                     </div>
-                    <div className="flex-1">
-                      <p className="font-medium text-green-800">Prescription uploaded</p>
-                      <p className="text-sm text-green-600">prescription.pdf</p>
-                    </div>
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      onClick={() => setPrescriptionUploaded(false)}
-                      className="text-green-700"
-                    >
-                      Change
-                    </Button>
+                  </Card>
+                </div>
+
+                {state.prescriptionFile && (
+                  <div className="mt-4 flex items-center gap-2 p-3 bg-green-50 rounded-lg text-sm text-green-800">
+                    <Check className="w-4 h-4" />
+                    <span>{state.prescriptionFile.name} attached</span>
                   </div>
                 )}
               </Card>
             )}
 
-            {service.addOns && service.addOns.length > 0 && (
+            {service.addOns && (service.addOns as any[]).length > 0 && (
               <Card className="p-5">
                 <h3 className="font-semibold text-gray-900 mb-4">Add-ons (Optional)</h3>
                 <div className="space-y-3">
-                  {service.addOns.map(addOn => {
+                  {(service.addOns as any[]).map((addOn: any) => {
                     const isSelected = state.addOns.some(a => a.id === addOn.id);
                     return (
-                      <div 
+                      <div
                         key={addOn.id}
                         className={cn(
                           "flex items-center gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all",
@@ -373,7 +458,7 @@ export default function BookService() {
               <div className="space-y-4">
                 <div>
                   <Label htmlFor="patientName">Patient Name</Label>
-                  <Input 
+                  <Input
                     id="patientName"
                     value={patientName}
                     onChange={(e) => setPatientName(e.target.value)}
@@ -384,7 +469,7 @@ export default function BookService() {
                 </div>
                 <div>
                   <Label htmlFor="patientPhone">Contact Number</Label>
-                  <Input 
+                  <Input
                     id="patientPhone"
                     value={patientPhone}
                     onChange={(e) => setPatientPhone(e.target.value)}
@@ -395,7 +480,7 @@ export default function BookService() {
                 </div>
                 <div>
                   <Label htmlFor="notes">Special Instructions (Optional)</Label>
-                  <Textarea 
+                  <Textarea
                     id="notes"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
@@ -410,7 +495,7 @@ export default function BookService() {
 
             <Card className="p-5">
               <h3 className="font-semibold text-gray-900 mb-4">Service Address</h3>
-              <AddressManager onSelectAddress={(addr) => setAddress(addr)} />
+              <AddressManager onSelectAddress={(addr) => setAddress(addr as any)} />
             </Card>
           </div>
         )}
@@ -419,7 +504,7 @@ export default function BookService() {
           <div className="space-y-6">
             <Card className="p-5">
               <h3 className="font-semibold text-gray-900 mb-4">Booking Summary</h3>
-              
+
               <div className="space-y-4">
                 <div className="flex items-start gap-4 pb-4 border-b">
                   <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
@@ -467,21 +552,29 @@ export default function BookService() {
 
             <Card className="p-5">
               <h3 className="font-semibold text-gray-900 mb-4">Assigned Nurse</h3>
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center">
-                  <span className="text-xl font-bold text-primary">{nurses[0].name[0]}</span>
-                </div>
-                <div className="flex-1">
-                  <p className="font-medium text-gray-900">{nurses[0].name}</p>
-                  <p className="text-sm text-gray-500">{nurses[0].experience} experience</p>
-                  <div className="flex items-center gap-2 mt-1">
-                    <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                    <span className="text-sm font-medium">{nurses[0].rating}</span>
-                    <span className="text-xs text-gray-400">({nurses[0].reviews} reviews)</span>
+              {matchedProviders[0] && (
+                <div className="flex items-center gap-4">
+                  <div className="w-14 h-14 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center overflow-hidden">
+                    {matchedProviders[0].photo_url ? (
+                      <img src={matchedProviders[0].photo_url} alt={matchedProviders[0].name} className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-xl font-bold text-primary">{matchedProviders[0].name?.[0]}</span>
+                    )}
                   </div>
+                  <div className="flex-1">
+                    <p className="font-medium text-gray-900">{matchedProviders[0].name}</p>
+                    <p className="text-sm text-gray-500">{matchedProviders[0].experience || '0'} years experience</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                      <span className="text-sm font-medium">{matchedProviders[0].rating || 'New'}</span>
+                      <span className="text-xs text-gray-400">({matchedProviders[0].reviews || 0} reviews)</span>
+                    </div>
+                  </div>
+                  {matchedProviders[0].verified && (
+                    <Badge className="bg-green-100 text-green-700 border-0">Verified</Badge>
+                  )}
                 </div>
-                <Badge className="bg-green-100 text-green-700 border-0">Verified</Badge>
-              </div>
+              )}
             </Card>
 
             <Card className="p-5">
@@ -540,15 +633,24 @@ export default function BookService() {
             <p className="text-sm text-gray-500">Total Amount</p>
             <p className="text-2xl font-bold text-primary">₹{getTotalPrice()}</p>
           </div>
-          <Button 
-            size="lg" 
+          <Button
+            size="lg"
             className="px-8"
-            disabled={!canProceed()}
+            disabled={!canProceed() || isCheckingAvailability}
             onClick={step === 'review' ? handleConfirmBooking : goToNextStep}
             data-testid="button-proceed"
           >
-            {step === 'review' ? 'Confirm Booking' : 'Continue'}
-            <ChevronRight className="w-5 h-5 ml-2" />
+            {isCheckingAvailability ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Checking Availability...
+              </>
+            ) : (
+              <>
+                {step === 'review' ? 'Confirm Booking' : 'Continue'}
+                <ChevronRight className="w-5 h-5 ml-2" />
+              </>
+            )}
           </Button>
         </div>
       </div>

@@ -1,14 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { 
-  Clock, 
-  MapPin, 
-  Navigation, 
-  Check, 
-  X, 
+import {
+  MapPin,
+  Navigation,
+  Check,
+  X,
   Phone,
-  ChevronRight,
   Star,
   Calendar,
   DollarSign,
@@ -19,12 +17,24 @@ import {
   FileText,
   Loader2,
   Stethoscope,
-  LogIn
+  LogIn,
+  Key as KeyIcon,
+  ClipboardCheck,
+  Search,
+  Plus,
+  ChevronRight,
+  Package,
+  Shield,
+  Clock,
+  Settings,
+  Zap,
+  LayoutDashboard
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -33,6 +43,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
+import { supabaseApi } from '@/lib/supabase-api';
 
 interface Assignment {
   id: string;
@@ -106,13 +117,19 @@ export default function NurseDashboard() {
   const { user, loading: authLoading } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  
+
   const [activeTab, setActiveTab] = useState('pending');
   const [selectedAssignment, setSelectedAssignment] = useState<Assignment | null>(null);
   const [vitals, setVitals] = useState<VitalsFormData>(initialVitals);
   const [careNote, setCareNote] = useState('');
   const [isOnline, setIsOnline] = useState(true);
-  const [currentStep, setCurrentStep] = useState<'details' | 'vitals' | 'notes' | 'complete'>('details');
+  const [currentStep, setCurrentStep] = useState<'details' | 'otp_arrival' | 'vitals' | 'activities' | 'tasks' | 'consumables' | 'notes' | 'otp_closing' | 'complete'>('details');
+  const [bookingPhases, setBookingPhases] = useState<{ activities: any[]; consumables: any[]; checklists: any[]; tasks: any[] }>({ activities: [], consumables: [], checklists: [], tasks: [] });
+  const [otpValue, setOtpValue] = useState('');
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+  const [showPaymentBarrier, setShowPaymentBarrier] = useState(false);
+  const [activeSection, setActiveSection] = useState<'jobs' | 'live' | 'inventory' | 'profile'>('jobs');
+  const [isLiveLoading, setIsLiveLoading] = useState(false);
 
   // Fetch nurse profile
   const { data: nurseProfile, isLoading: nurseLoading } = useQuery<NurseProfile>({
@@ -128,6 +145,13 @@ export default function NurseDashboard() {
     enabled: !!user?.id,
   });
 
+  // Sync online status with nurse profile
+  useEffect(() => {
+    if (nurseProfile) {
+      setIsOnline(nurseProfile.available);
+    }
+  }, [nurseProfile]);
+
   // Fetch assignments
   const { data: assignments = [], isLoading: assignmentsLoading } = useQuery<Assignment[]>({
     queryKey: ['nurse-assignments', nurseProfile?.id],
@@ -139,9 +163,61 @@ export default function NurseDashboard() {
     enabled: !!nurseProfile?.id,
   });
 
+  // Fetch inventory
+  const { data: inventory = [] } = useQuery({
+    queryKey: ['nurse-inventory', nurseProfile?.id],
+    queryFn: () => nurseProfile ? supabaseApi.getNurseInventory(nurseProfile.id) : Promise.resolve([]),
+    enabled: !!nurseProfile?.id,
+  });
+
+  // Fetch areas
+  const { data: areas = [] } = useQuery({
+    queryKey: ['nurse-areas', nurseProfile?.id],
+    queryFn: () => nurseProfile ? supabaseApi.getNurseAreas(nurseProfile.id) : Promise.resolve([]),
+    enabled: !!nurseProfile?.id,
+  });
+
+  // Fetch all services for authorization management
+  const { data: allServices = [] } = useQuery({
+    queryKey: ['services'],
+    queryFn: () => supabaseApi.getServices(),
+  });
+
+  // Fetch current authorized services
+  const { data: authorizedServices = [] } = useQuery({
+    queryKey: ['authorized-services', nurseProfile?.id],
+    queryFn: () => nurseProfile ? supabaseApi.getNurseServices(nurseProfile.id) : Promise.resolve([]),
+    enabled: !!nurseProfile?.id,
+  });
+
+  // Fetch phases for selected assignment
+  useEffect(() => {
+    if (selectedAssignment?.booking_id) {
+      const fetchPhases = async () => {
+        try {
+          const [phases, checklists, tasks] = await Promise.all([
+            supabaseApi.getBookingPhases(selectedAssignment.booking_id),
+            supabaseApi.getBookingChecklists(selectedAssignment.booking_id),
+            supabaseApi.getDoctorTasks(selectedAssignment.booking_id)
+          ]);
+
+          setBookingPhases({
+            activities: phases.activities,
+            consumables: phases.consumables,
+            checklists: checklists,
+            tasks: tasks
+          });
+        } catch (error) {
+          console.error('Failed to fetch phases:', error);
+        }
+      };
+      fetchPhases();
+    }
+  }, [selectedAssignment]);
+
   // Update assignment mutation
   const updateAssignment = useMutation({
-    mutationFn: async ({ id, status, ...rest }: { id: string; status: string; [key: string]: any }) => {
+    mutationFn: async ({ id, status, ...rest }: { id: string; status: string;[key: string]: any }) => {
       const res = await fetch(`/api/nurse/assignment/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -196,8 +272,8 @@ export default function NurseDashboard() {
 
   const handleReject = async (assignment: Assignment) => {
     try {
-      await updateAssignment.mutateAsync({ 
-        id: assignment.id, 
+      await updateAssignment.mutateAsync({
+        id: assignment.id,
         status: 'rejected',
         rejectionReason: 'Declined by nurse'
       });
@@ -209,7 +285,7 @@ export default function NurseDashboard() {
 
   const handleCheckin = async () => {
     if (!selectedAssignment) return;
-    
+
     try {
       // Get current location
       let lat = '', lng = '';
@@ -217,7 +293,7 @@ export default function NurseDashboard() {
         const position = await new Promise<GeolocationPosition>((resolve, reject) => {
           navigator.geolocation.getCurrentPosition(resolve, reject);
         }).catch(() => null);
-        
+
         if (position) {
           lat = position.coords.latitude.toString();
           lng = position.coords.longitude.toString();
@@ -230,11 +306,65 @@ export default function NurseDashboard() {
         checkinLatitude: lat,
         checkinLongitude: lng,
       });
-      
-      setCurrentStep('vitals');
-      toast({ title: 'Checked in successfully!' });
+
+      setCurrentStep('otp_arrival');
+      toast({ title: 'At location! Please verify arrival OTP.' });
     } catch (error) {
       toast({ title: 'Failed to check in', variant: 'destructive' });
+    }
+  };
+
+  const handleVerifyOtp = async (type: 'arrival' | 'closing') => {
+    if (!selectedAssignment || !otpValue) return;
+
+    setIsVerifyingOtp(true);
+    try {
+      const result = await supabaseApi.verifyOtp(selectedAssignment.booking_id, otpValue, type);
+      if (result.success) {
+        toast({ title: `${type === 'arrival' ? 'Arrival' : 'Closing'} OTP verified successfully!` });
+        setOtpValue('');
+        if (type === 'arrival') {
+          setCurrentStep('vitals');
+        } else {
+          setCurrentStep('complete');
+        }
+      }
+    } catch (error: any) {
+      toast({ title: 'Invalid OTP', description: error.message, variant: 'destructive' });
+    } finally {
+      setIsVerifyingOtp(false);
+    }
+  };
+
+  const handleChecklistItemToggle = async (checklistId: string, currentStatus: boolean) => {
+    try {
+      const updated = await supabaseApi.updateChecklist(checklistId, {
+        isCompleted: !currentStatus,
+        completedAt: !currentStatus ? new Date() : null,
+        completedBy: user?.id
+      });
+      setBookingPhases(prev => ({
+        ...prev,
+        checklists: prev.checklists.map(c => c.id === checklistId ? updated : c)
+      }));
+    } catch (error) {
+      toast({ title: 'Failed to update checklist', variant: 'destructive' });
+    }
+  };
+
+  const handleTaskStatusToggle = async (taskId: string, status: string) => {
+    try {
+      const updated = await supabaseApi.updateDoctorTask(taskId, {
+        status,
+        completedAt: status === 'completed' ? new Date() : null,
+        startedAt: status === 'in_progress' ? new Date() : null,
+      });
+      setBookingPhases(prev => ({
+        ...prev,
+        tasks: prev.tasks.map(t => t.id === taskId ? updated : t)
+      }));
+    } catch (error) {
+      toast({ title: 'Failed to update task status', variant: 'destructive' });
     }
   };
 
@@ -281,6 +411,68 @@ export default function NurseDashboard() {
     }
   };
 
+  const handleGoLive = async (targetLive: boolean) => {
+    if (!nurseProfile) return;
+    setIsLiveLoading(true);
+    console.log(`[handleGoLive] Attempting to set live status to: ${targetLive}`);
+
+    try {
+      let lat = 0, lng = 0;
+      if (targetLive) {
+        if (!navigator.geolocation) {
+          throw new Error('Geolocation is not supported by your browser');
+        }
+        console.log('[handleGoLive] Requesting current position...');
+        // Get current location for verification
+        const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            timeout: 5000,
+            maximumAge: 0
+          });
+        });
+        lat = position.coords.latitude;
+        lng = position.coords.longitude;
+        console.log(`[handleGoLive] Position obtained: ${lat}, ${lng}`);
+      }
+
+      console.log('[handleGoLive] Calling API...');
+      await supabaseApi.goLive(nurseProfile.id, lat, lng, targetLive);
+      setIsOnline(targetLive);
+      console.log('[handleGoLive] Status updated successfully');
+      toast({
+        title: targetLive ? 'You are now LIVE!' : 'You are offline',
+        description: targetLive ? 'You can now receive Instant Care requests.' : 'Instant Care matching disabled.'
+      });
+      queryClient.invalidateQueries({ queryKey: ['nurse-profile'] });
+    } catch (error: any) {
+      console.error('[handleGoLive] Error:', error);
+      toast({
+        title: 'Go Live Failed',
+        description: error.message,
+        variant: 'destructive'
+      });
+    } finally {
+      setIsLiveLoading(false);
+    }
+  };
+
+  const handleToggleService = async (serviceId: string) => {
+    if (!nurseProfile) return;
+
+    const currentIds = authorizedServices.map(s => s.serviceId);
+    const newIds = currentIds.includes(serviceId)
+      ? currentIds.filter(id => id !== serviceId)
+      : [...currentIds, serviceId];
+
+    try {
+      await supabaseApi.updateNurseServices(nurseProfile.id, newIds);
+      queryClient.invalidateQueries({ queryKey: ['authorized-services'] });
+    } catch (error) {
+      toast({ title: 'Update failed', variant: 'destructive' });
+    }
+  };
+
   const handleCompleteVisit = async () => {
     if (!selectedAssignment) return;
 
@@ -298,6 +490,29 @@ export default function NurseDashboard() {
     } catch (error) {
       toast({ title: 'Failed to complete visit', variant: 'destructive' });
     }
+  };
+
+  const handleConsultationRequest = async () => {
+    if (!selectedAssignment || !nurseProfile) return;
+    try {
+      await supabaseApi.requestDoctorConsultation(selectedAssignment.booking_id, nurseProfile.id);
+      toast({ title: 'Doctor consultation requested', description: 'A doctor will be assigned shortly.' });
+      const tasks = await supabaseApi.getDoctorTasks(selectedAssignment.booking_id);
+      setBookingPhases(prev => ({ ...prev, tasks }));
+    } catch (error) {
+      toast({ title: 'Failed to request consultation', variant: 'destructive' });
+    }
+  };
+
+  const calculateLiveBill = () => {
+    if (!selectedAssignment) return 0;
+    const booking = selectedAssignment.booking;
+    const base = booking.total_price || 0;
+    const consumablesTotal = bookingPhases.consumables
+      .filter(c => c.status === 'used')
+      .reduce((sum, c) => sum + (c.price * c.quantity), 0);
+    const sosFee = (booking.service_type === 'emergency') ? 49 : 0;
+    return base + consumablesTotal + sosFee;
   };
 
   // Loading states
@@ -385,7 +600,7 @@ export default function NurseDashboard() {
   // Active visit flow
   if (selectedAssignment) {
     const booking = selectedAssignment.booking;
-    
+
     return (
       <div className="min-h-screen bg-gray-50">
         <header className="sticky top-0 z-50 bg-white border-b">
@@ -402,32 +617,37 @@ export default function NurseDashboard() {
               <h1 className="font-semibold">
                 {currentStep === 'details' && 'Visit Details'}
                 {currentStep === 'vitals' && 'Record Vitals'}
+                {currentStep === 'activities' && 'Mandatory Activities'}
+                {currentStep === 'consumables' && 'Used Consumables'}
                 {currentStep === 'notes' && 'Care Notes'}
                 {currentStep === 'complete' && 'Complete Visit'}
               </h1>
               <Badge className={cn(
-                selectedAssignment.status === 'checked_in' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
+                selectedAssignment.status === 'checked_in' || showPaymentBarrier ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
               )}>
-                {selectedAssignment.status === 'checked_in' ? 'In Progress' : 'Accepted'}
+                {showPaymentBarrier ? 'Awaiting Payment' : selectedAssignment.status === 'checked_in' ? 'In Progress' : 'Accepted'}
               </Badge>
+              <Button variant="outline" size="sm" onClick={handleConsultationRequest} className="ml-2 hover:bg-blue-50">
+                <Stethoscope className="w-4 h-4 mr-1 text-primary" /> Consult
+              </Button>
             </div>
           </div>
         </header>
 
         <main className="max-w-lg mx-auto px-4 py-6 pb-32">
           {/* Progress indicator */}
-          <div className="flex items-center justify-between mb-6">
-            {['details', 'vitals', 'notes', 'complete'].map((step, idx) => (
+          <div className="flex items-center justify-between mb-6 overflow-x-auto pb-2 scrollbar-hide">
+            {['details', 'otp_arrival', 'vitals', 'activities', 'tasks', 'consumables', 'notes', 'otp_closing', 'complete'].map((step, idx) => (
               <div key={step} className="flex items-center">
                 <div className={cn(
-                  "w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium",
+                  "w-6 h-6 min-w-[24px] rounded-full flex items-center justify-center text-[10px] font-medium",
                   currentStep === step ? "bg-primary text-white" :
-                  ['details', 'vitals', 'notes', 'complete'].indexOf(currentStep) > idx ? "bg-green-500 text-white" :
-                  "bg-gray-200 text-gray-500"
+                    ['details', 'otp_arrival', 'vitals', 'activities', 'tasks', 'consumables', 'notes', 'otp_closing', 'complete'].indexOf(currentStep) > idx ? "bg-green-500 text-white" :
+                      "bg-gray-200 text-gray-500"
                 )}>
-                  {['details', 'vitals', 'notes', 'complete'].indexOf(currentStep) > idx ? <Check className="w-4 h-4" /> : idx + 1}
+                  {['details', 'otp_arrival', 'vitals', 'activities', 'tasks', 'consumables', 'notes', 'otp_closing', 'complete'].indexOf(currentStep) > idx ? <Check className="w-3 h-3" /> : idx + 1}
                 </div>
-                {idx < 3 && <div className="w-12 h-0.5 bg-gray-200 mx-1" />}
+                {idx < 8 && <div className="w-4 h-0.5 bg-gray-200 mx-0.5" />}
               </div>
             ))}
           </div>
@@ -472,8 +692,8 @@ export default function NurseDashboard() {
               </Card>
 
               {booking?.address?.lat && booking?.address?.lng && (
-                <Button 
-                  variant="outline" 
+                <Button
+                  variant="outline"
                   className="w-full mb-4"
                   onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${booking.address.lat},${booking.address.lng}`, '_blank')}
                   data-testid="button-navigate"
@@ -483,6 +703,280 @@ export default function NurseDashboard() {
                 </Button>
               )}
             </>
+          )}
+
+          {currentStep === 'otp_arrival' && (
+            <Card className="p-8 text-center">
+              <KeyIcon className="w-16 h-16 text-primary mx-auto mb-4" />
+              <h3 className="font-semibold text-xl mb-2">Arrival Verification</h3>
+              <p className="text-gray-500 mb-6">Ask the patient for the 4-digit arrival OTP to begin the service.</p>
+              <div className="max-w-[200px] mx-auto mb-6">
+                <Input
+                  type="text"
+                  placeholder="0 0 0 0"
+                  className="text-center text-2xl tracking-widest h-14"
+                  value={otpValue}
+                  onChange={(e) => setOtpValue(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
+                  maxLength={4}
+                />
+              </div>
+              <Button
+                className="w-full h-12"
+                onClick={() => handleVerifyOtp('arrival')}
+                disabled={otpValue.length !== 4 || isVerifyingOtp}
+              >
+                {isVerifyingOtp ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <Check className="w-5 h-5 mr-2" />}
+                Verify & Start Service
+              </Button>
+            </Card>
+          )}
+
+          {currentStep === 'activities' && (
+            <div className="space-y-6">
+              <Card className="p-5">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-5 h-5 text-primary" />
+                    <h3 className="font-semibold">Must-Carry Checklist</h3>
+                  </div>
+                  <Badge variant="outline">{bookingPhases.checklists.filter(c => c.checklistType === 'must_carry' && c.isCompleted).length}/{bookingPhases.checklists.filter(c => c.checklistType === 'must_carry').length}</Badge>
+                </div>
+                <div className="space-y-3">
+                  {bookingPhases.checklists.filter(c => c.checklistType === 'must_carry').map((item) => (
+                    <div key={item.id} className="flex items-center justify-between p-3 border rounded-lg">
+                      <div className="flex-1">
+                        <p className={cn("text-sm font-medium", item.isCompleted && "line-through text-muted-foreground")}>{item.itemName}</p>
+                        {item.itemDescription && <p className="text-xs text-muted-foreground">{item.itemDescription}</p>}
+                      </div>
+                      <Checkbox
+                        checked={item.isCompleted}
+                        onCheckedChange={() => handleChecklistItemToggle(item.id, item.isCompleted)}
+                      />
+                    </div>
+                  ))}
+                  {bookingPhases.checklists.filter(c => c.checklistType === 'must_carry').length === 0 && <p className="text-sm text-center py-4 text-muted-foreground">No must-carry items listed.</p>}
+                </div>
+              </Card>
+
+              <Card className="p-5">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <ClipboardCheck className="w-5 h-5 text-primary" />
+                    <h3 className="font-semibold">Procedure Steps</h3>
+                  </div>
+                  <Badge variant="outline">{bookingPhases.checklists.filter(c => c.checklistType === 'procedure_step' && c.isCompleted).length}/{bookingPhases.checklists.filter(c => c.checklistType === 'procedure_step').length}</Badge>
+                </div>
+                <div className="space-y-3">
+                  {bookingPhases.checklists.filter(c => c.checklistType === 'procedure_step').map((item) => (
+                    <div key={item.id} className="flex items-center justify-between p-3 border rounded-lg">
+                      <div className="flex-1">
+                        <p className={cn("text-sm font-medium", item.isCompleted && "line-through text-muted-foreground")}>{item.itemName}</p>
+                        {item.itemDescription && <p className="text-xs text-muted-foreground">{item.itemDescription}</p>}
+                      </div>
+                      <Checkbox
+                        checked={item.isCompleted}
+                        onCheckedChange={() => handleChecklistItemToggle(item.id, item.isCompleted)}
+                      />
+                    </div>
+                  ))}
+                  {bookingPhases.checklists.filter(c => c.checklistType === 'procedure_step').length === 0 && <p className="text-sm text-center py-4 text-muted-foreground">No procedure steps defined.</p>}
+                </div>
+              </Card>
+
+              <Card className="p-5">
+                <div className="flex items-center gap-2 mb-4">
+                  <CheckCircle2 className="w-5 h-5 text-primary" />
+                  <h3 className="font-semibold">Legacy Activities</h3>
+                </div>
+                <div className="space-y-3">
+                  {bookingPhases.activities.map((activity) => (
+                    <div key={activity.id} className="flex items-center justify-between p-3 border rounded-lg">
+                      <span className={cn("text-sm", activity.status === 'completed' && "line-through text-muted-foreground")}>
+                        {activity.name}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant={activity.status === 'completed' ? "outline" : "default"}
+                        onClick={async () => {
+                          const updated = await supabaseApi.updateBookingActivity(selectedAssignment.booking_id, activity.id, activity.status === 'completed' ? 'pending' : 'completed');
+                          setBookingPhases(prev => ({
+                            ...prev,
+                            activities: prev.activities.map(a => a.id === activity.id ? updated : a)
+                          }));
+                        }}
+                      >
+                        {activity.status === 'completed' ? <Check className="w-4 h-4 mr-1" /> : "Complete"}
+                        {activity.status === 'completed' ? "Done" : "Mark Done"}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </div>
+          )}
+
+          {currentStep === 'tasks' && (
+            <Card className="p-5">
+              <div className="flex items-center gap-2 mb-4">
+                <Stethoscope className="w-5 h-5 text-primary" />
+                <h3 className="font-semibold">Doctor Tasks</h3>
+              </div>
+              <p className="text-sm text-muted-foreground mb-4">Tasks assigned by the supervisor doctor.</p>
+              <div className="space-y-4">
+                {bookingPhases.tasks.map((task) => (
+                  <div key={task.id} className={cn(
+                    "p-4 border rounded-lg",
+                    task.priority === 'urgent' && "border-red-200 bg-red-50",
+                    task.status === 'completed' && "opacity-60 bg-gray-50"
+                  )}>
+                    <div className="flex justify-between items-start mb-2">
+                      <h4 className={cn("font-medium", task.status === 'completed' && "line-through")}>{task.taskDescription}</h4>
+                      {task.priority === 'urgent' && <Badge className="bg-red-100 text-red-700">Urgent</Badge>}
+                    </div>
+                    {task.notes && <p className="text-xs text-gray-500 mb-3">{task.notes}</p>}
+
+                    <div className="flex gap-2">
+                      {task.status === 'pending' && (
+                        <Button size="sm" onClick={() => handleTaskStatusToggle(task.id, 'in_progress')}>Start Task</Button>
+                      )}
+                      {task.status === 'in_progress' && (
+                        <Button size="sm" className="bg-green-600 hover:bg-green-700" onClick={() => handleTaskStatusToggle(task.id, 'completed')}>Complete</Button>
+                      )}
+                      {task.status === 'completed' && (
+                        <div className="flex items-center text-green-600 text-sm">
+                          <Check className="w-4 h-4 mr-1" /> Completed
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {bookingPhases.tasks.length === 0 && (
+                  <div className="text-center py-8">
+                    <p className="text-sm text-muted-foreground">No tasks assigned by the doctor yet.</p>
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+
+          {currentStep === 'otp_closing' && (
+            <Card className="p-8 text-center">
+              <KeyIcon className="w-16 h-16 text-primary mx-auto mb-4" />
+              <h3 className="font-semibold text-xl mb-2">Service Completion</h3>
+              <p className="text-gray-500 mb-6">Ask the patient for the 4-digit closing OTP to finalize the visit.</p>
+              <div className="bg-gray-50 rounded-lg p-4 text-left mb-6 border border-dashed">
+                <p className="text-xs font-bold text-gray-500 uppercase mb-2">Live Bill Preview</p>
+                <div className="space-y-1">
+                  <div className="flex justify-between text-sm">
+                    <span>Base Service</span>
+                    <span>₹{selectedAssignment.booking.total_price}</span>
+                  </div>
+                  {bookingPhases.consumables.filter(c => c.status === 'used').map(c => (
+                    <div key={c.id} className="flex justify-between text-xs text-gray-600">
+                      <span>{c.name} (x{c.quantity})</span>
+                      <span>₹{c.price * c.quantity}</span>
+                    </div>
+                  ))}
+                  {selectedAssignment.booking.service_type === 'emergency' && (
+                    <div className="flex justify-between text-xs text-amber-600">
+                      <span>Instant Care Fee</span>
+                      <span>₹49</span>
+                    </div>
+                  )}
+                  <div className="border-t pt-2 mt-2 flex justify-between font-bold text-primary">
+                    <span>Final Amount</span>
+                    <span>₹{calculateLiveBill()}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="max-w-[200px] mx-auto mb-6">
+                <Input
+                  type="text"
+                  placeholder="0 0 0 0"
+                  className="text-center text-2xl tracking-widest h-14"
+                  value={otpValue}
+                  onChange={(e) => setOtpValue(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
+                  maxLength={4}
+                />
+              </div>
+              <Button
+                className="w-full h-12"
+                onClick={() => handleVerifyOtp('closing')}
+                disabled={otpValue.length !== 4 || isVerifyingOtp}
+              >
+                {isVerifyingOtp ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <Check className="w-5 h-5 mr-2" />}
+                Verify & Finalize Visit
+              </Button>
+            </Card>
+          )}
+
+          {currentStep === 'consumables' && (
+            <div className="space-y-6">
+              <Card className="p-5">
+                <div className="flex items-center gap-2 mb-4">
+                  <DollarSign className="w-5 h-5 text-primary" />
+                  <h3 className="font-semibold">Billed Consumables</h3>
+                </div>
+                <p className="text-sm text-muted-foreground mb-4">Items added by admin or automatically billed.</p>
+                <div className="space-y-3">
+                  {bookingPhases.consumables.map((item) => (
+                    <div key={item.id} className="flex items-center justify-between p-3 border rounded-lg">
+                      <span>{item.name}</span>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline">Qty: {item.quantity}</Badge>
+                        <Button
+                          size="sm"
+                          variant={item.status === 'used' ? "outline" : "default"}
+                          onClick={async () => {
+                            const updated = await supabaseApi.updateBookingConsumable(selectedAssignment.booking_id, item.id, item.status === 'used' ? 'pending' : 'used');
+                            setBookingPhases(prev => ({
+                              ...prev,
+                              consumables: prev.consumables.map(i => i.id === item.id ? updated : i)
+                            }));
+                          }}
+                        >
+                          {item.status === 'used' ? "Used" : "Log Use"}
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                  {bookingPhases.consumables.length === 0 && <p className="text-sm text-center py-4 text-muted-foreground">No mandatory consumables for this service.</p>}
+                </div>
+              </Card>
+
+              <Card className="p-5">
+                <div className="flex items-center gap-2 mb-4">
+                  <Search className="w-5 h-5 text-primary" />
+                  <h3 className="font-semibold">Scan/Add Serialized Item</h3>
+                </div>
+                <p className="text-sm text-muted-foreground mb-4">Enter serial number for items like kits, expensive supplies.</p>
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Enter Serial Number"
+                    value={otpValue} // Reusing field for serial input
+                    onChange={e => setOtpValue(e.target.value)}
+                  />
+                  <Button
+                    onClick={async () => {
+                      try {
+                        const result = await supabaseApi.useConsumable({
+                          serialNumber: otpValue,
+                          bookingId: selectedAssignment.booking_id,
+                          nurseId: nurseProfile.id
+                        });
+                        toast({ title: 'Item registered!' });
+                        setOtpValue('');
+                        // Refetch phases to show update if applicable
+                      } catch (error: any) {
+                        toast({ title: 'Failed to add item', description: error.message, variant: 'destructive' });
+                      }
+                    }}
+                  >
+                    <Plus className="w-4 h-4 mr-1" /> Add
+                  </Button>
+                </div>
+              </Card>
+            </div>
           )}
 
           {currentStep === 'vitals' && (
@@ -641,6 +1135,8 @@ export default function NurseDashboard() {
                   <li>• Patient: {selectedAssignment.booking?.user?.full_name}</li>
                   <li>• Service: {selectedAssignment.booking?.service_name}</li>
                   <li>• Vitals recorded: Yes</li>
+                  <li>• Activities: {bookingPhases.activities.filter(a => a.status === 'completed').length}/{bookingPhases.activities.length}</li>
+                  <li>• Consumables logged: {bookingPhases.consumables.filter(c => c.status === 'used').length} items</li>
                   <li>• Care notes: {careNote ? 'Added' : 'None'}</li>
                 </ul>
               </div>
@@ -662,31 +1158,84 @@ export default function NurseDashboard() {
                 Record Vitals
               </Button>
             )}
+            {currentStep === 'otp_arrival' && (
+              <Button
+                variant="outline"
+                className="w-full h-12"
+                onClick={() => setCurrentStep('details')}
+              >
+                Back to Details
+              </Button>
+            )}
             {currentStep === 'vitals' && (
-              <Button 
-                className="w-full h-12" 
+              <Button
+                className="w-full h-12"
                 onClick={handleSubmitVitals}
                 disabled={submitVitals.isPending}
                 data-testid="button-submit-vitals"
               >
                 {submitVitals.isPending ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <ChevronRight className="w-5 h-5 mr-2" />}
+                Continue to Activities & Checklists
+              </Button>
+            )}
+            {currentStep === 'activities' && (
+              <Button
+                className="w-full h-12"
+                onClick={() => setCurrentStep('tasks')}
+                disabled={
+                  bookingPhases.activities.some(a => a.status !== 'completed') ||
+                  bookingPhases.checklists.some(c => c.isRequired && !c.isCompleted)
+                }
+                data-testid="button-submit-activities"
+              >
+                <ChevronRight className="w-5 h-5 mr-2" />
+                Continue to Doctor Tasks
+              </Button>
+            )}
+            {currentStep === 'tasks' && (
+              <Button
+                className="w-full h-12"
+                onClick={() => setCurrentStep('consumables')}
+                disabled={bookingPhases.tasks.some(t => t.status !== 'completed' && t.priority === 'urgent')}
+                data-testid="button-submit-tasks"
+              >
+                <ChevronRight className="w-5 h-5 mr-2" />
+                Continue to Consumables
+              </Button>
+            )}
+            {currentStep === 'consumables' && (
+              <Button
+                className="w-full h-12"
+                onClick={() => setCurrentStep('notes')}
+                data-testid="button-submit-consumables"
+              >
+                <ChevronRight className="w-5 h-5 mr-2" />
                 Continue to Notes
               </Button>
             )}
             {currentStep === 'notes' && (
-              <Button 
-                className="w-full h-12" 
+              <Button
+                className="w-full h-12"
                 onClick={handleSubmitNotes}
                 disabled={submitCareNote.isPending}
                 data-testid="button-submit-notes"
               >
                 {submitCareNote.isPending ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <ChevronRight className="w-5 h-5 mr-2" />}
-                Review & Complete
+                Verify Closing OTP
+              </Button>
+            )}
+            {currentStep === 'otp_closing' && (
+              <Button
+                variant="outline"
+                className="w-full h-12"
+                onClick={() => setCurrentStep('notes')}
+              >
+                Back to Notes
               </Button>
             )}
             {currentStep === 'complete' && (
-              <Button 
-                className="w-full h-12 bg-green-600 hover:bg-green-700" 
+              <Button
+                className="w-full h-12 bg-green-600 hover:bg-green-700"
                 onClick={handleCompleteVisit}
                 disabled={updateAssignment.isPending}
                 data-testid="button-complete-visit"
@@ -703,162 +1252,439 @@ export default function NurseDashboard() {
 
   // Main dashboard
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="sticky top-0 z-50 bg-white border-b">
-        <div className="max-w-3xl mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="font-bold text-xl text-gray-900">Nurse Dashboard</h1>
-              <p className="text-sm text-gray-500">Welcome, {nurseProfile.name}</p>
-            </div>
-            <div className="flex items-center gap-3">
-              <Button
-                variant={isOnline ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setIsOnline(!isOnline)}
-                className={isOnline ? 'bg-green-600 hover:bg-green-700' : ''}
-                data-testid="button-toggle-online"
-              >
-                <span className={cn(
-                  "w-2 h-2 rounded-full mr-2",
-                  isOnline ? "bg-white" : "bg-gray-400"
-                )} />
-                {isOnline ? 'Online' : 'Offline'}
-              </Button>
-            </div>
+    <div className="min-h-screen bg-gray-50 pb-24">
+      <header className="bg-white border-b px-4 py-6 mb-2">
+        <div className="max-w-3xl mx-auto flex items-center justify-between">
+          <div>
+            <h1 className="font-bold text-2xl text-gray-900">
+              {activeSection === 'jobs' && 'My Jobs'}
+              {activeSection === 'live' && 'Instant Care'}
+              {activeSection === 'inventory' && 'My Inventory'}
+              {activeSection === 'profile' && 'Profile & Schedule'}
+            </h1>
+            <p className="text-sm text-gray-500">
+              {activeSection === 'jobs' && `Welcome back, ${nurseProfile.name}`}
+              {activeSection === 'live' && (isOnline ? 'You are currently LIVE for Instant Care' : 'Go live to receive emergency requests')}
+              {activeSection === 'inventory' && `Tracking ${inventory.length} items in hand`}
+              {activeSection === 'profile' && 'Manage your schedule and services'}
+            </p>
           </div>
+          {activeSection === 'jobs' && (
+            <Badge
+              className={cn(
+                "px-3 py-1 cursor-pointer hover:bg-opacity-80 transition-all select-none",
+                isOnline ? "bg-green-100 text-green-700 hover:bg-green-200" : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+              )}
+              onClick={() => !isLiveLoading && handleGoLive(!isOnline)}
+            >
+              {isLiveLoading ? (
+                <Loader2 className="w-3 h-3 animate-spin mr-2" />
+              ) : (
+                <div className={cn("w-2 h-2 rounded-full mr-2", isOnline ? "bg-green-500" : "bg-gray-400")} />
+              )}
+              {isOnline ? 'Online' : 'Offline'}
+            </Badge>
+          )}
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 py-6">
-        <div className="grid grid-cols-3 gap-4 mb-6">
-          <Card className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                <Calendar className="w-5 h-5 text-primary" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold text-gray-900">{completedAssignments.length}</p>
-                <p className="text-xs text-gray-500">Completed</p>
-              </div>
+      <main className="max-w-3xl mx-auto px-4 py-4">
+        {activeSection === 'jobs' && (
+          <div className="space-y-6">
+            {/* Earnings Grid */}
+            <div className="grid grid-cols-3 gap-3 mb-2">
+              <Card className="p-3 border-none bg-white shadow-sm">
+                <p className="text-[10px] uppercase text-gray-400 font-bold mb-1">Completed</p>
+                <div className="flex items-end gap-1">
+                  <span className="text-xl font-bold">{completedAssignments.length}</span>
+                  <span className="text-[10px] text-gray-500 mb-1">Jobs</span>
+                </div>
+              </Card>
+              <Card className="p-3 border-none bg-white shadow-sm">
+                <p className="text-[10px] uppercase text-gray-400 font-bold mb-1">Earnings</p>
+                <div className="flex items-end gap-1">
+                  <span className="text-xl font-bold">₹{completedAssignments.reduce((sum, a) => sum + (a.booking?.total_price || 0), 0)}</span>
+                </div>
+              </Card>
+              <Card className="p-3 border-none bg-white shadow-sm">
+                <p className="text-[10px] uppercase text-gray-400 font-bold mb-1">Rating</p>
+                <div className="flex items-center gap-1">
+                  <span className="text-xl font-bold">{nurseProfile.rating}</span>
+                  <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
+                </div>
+              </Card>
             </div>
-          </Card>
-          <Card className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-green-100 flex items-center justify-center">
-                <DollarSign className="w-5 h-5 text-green-600" />
+
+            {/* Next Visit Card */}
+            {activeAssignments.filter(a => a.status === 'accepted').length > 0 && (
+              <Card className="p-4 bg-emerald-600 border-none shadow-lg relative overflow-hidden group">
+                <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:scale-110 transition-transform">
+                  <Clock className="w-24 h-24" />
+                </div>
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between mb-3">
+                    <Badge className="bg-white/20 text-white border-none hover:bg-white/30">Next Appointment</Badge>
+                    <span className="text-white/80 text-xs font-medium">
+                      {activeAssignments.find(a => a.status === 'accepted')?.booking.scheduled_time}
+                    </span>
+                  </div>
+                  <h3 className="text-white text-lg font-bold mb-1">
+                    {activeAssignments.find(a => a.status === 'accepted')?.booking.service_name}
+                  </h3>
+                  <div className="flex items-center gap-2 text-white/90 text-sm mb-4">
+                    <User className="w-4 h-4 text-white/70" />
+                    <span>{activeAssignments.find(a => a.status === 'accepted')?.booking.user.full_name}</span>
+                  </div>
+                  <Button
+                    className="w-full bg-white text-emerald-700 hover:bg-emerald-50 font-bold h-11"
+                    onClick={() => setSelectedAssignment(activeAssignments.find(a => a.status === 'accepted') || null)}
+                  >
+                    Start Service <ChevronRight className="w-4 h-4 ml-1" />
+                  </Button>
+                </div>
+              </Card>
+            )}
+
+            <Tabs value={activeTab} onValueChange={setActiveTab}>
+              <TabsList className="grid w-full grid-cols-3 mb-6 bg-white p-1 border">
+                <TabsTrigger value="pending" className="data-[state=active]:bg-emerald-50 data-[state=active]:text-emerald-700">
+                  New ({pendingAssignments.length})
+                </TabsTrigger>
+                <TabsTrigger value="active" className="data-[state=active]:bg-emerald-50 data-[state=active]:text-emerald-700">
+                  Active ({activeAssignments.length})
+                </TabsTrigger>
+                <TabsTrigger value="completed" className="data-[state=active]:bg-emerald-50 data-[state=active]:text-emerald-700">
+                  Done ({completedAssignments.length})
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="pending" className="space-y-4">
+                {!isOnline && (
+                  <Card className="p-6 bg-amber-50 border-amber-100 mb-4">
+                    <div className="flex gap-3">
+                      <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                      <div>
+                        <p className="text-sm font-medium text-amber-900">You are offline</p>
+                        <p className="text-xs text-amber-700 mb-2">Go online to receive new service requests in your area.</p>
+                        <Button size="sm" onClick={() => handleGoLive(true)} className="bg-amber-600 hover:bg-amber-700 h-8">Go Online</Button>
+                      </div>
+                    </div>
+                  </Card>
+                )}
+                {assignmentsLoading ? (
+                  <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
+                ) : pendingAssignments.length === 0 ? (
+                  <div className="py-20 text-center">
+                    <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                      <Search className="w-8 h-8 text-gray-400" />
+                    </div>
+                    <h3 className="text-gray-900 font-medium">No new requests</h3>
+                    <p className="text-sm text-gray-500">We'll notify you when someone needs care nearby.</p>
+                  </div>
+                ) : (
+                  pendingAssignments.map(assignment => (
+                    <AssignmentCard
+                      key={assignment.id}
+                      assignment={assignment}
+                      onAccept={() => handleAccept(assignment)}
+                      onReject={() => handleReject(assignment)}
+                    />
+                  ))
+                )}
+              </TabsContent>
+
+              <TabsContent value="active" className="space-y-4">
+                {activeAssignments.length === 0 ? (
+                  <div className="py-20 text-center">
+                    <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                      <Calendar className="w-8 h-8 text-gray-400" />
+                    </div>
+                    <h3 className="text-gray-900 font-medium">No active tasks</h3>
+                    <p className="text-sm text-gray-500">Pick up some new jobs from the "New" tab.</p>
+                  </div>
+                ) : (
+                  activeAssignments.map(assignment => (
+                    <AssignmentCard
+                      key={assignment.id}
+                      assignment={assignment}
+                      onStart={() => setSelectedAssignment(assignment)}
+                      isActive
+                    />
+                  ))
+                )}
+              </TabsContent>
+
+              <TabsContent value="completed" className="space-y-4">
+                {completedAssignments.length === 0 ? (
+                  <div className="py-20 text-center">
+                    <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                      <Check className="w-8 h-8 text-gray-400" />
+                    </div>
+                    <p className="text-gray-500">Your completed visits will appear here.</p>
+                  </div>
+                ) : (
+                  completedAssignments.map(assignment => (
+                    <AssignmentCard key={assignment.id} assignment={assignment} isCompleted />
+                  ))
+                )}
+              </TabsContent>
+            </Tabs>
+          </div>
+        )}
+
+        {activeSection === 'live' && (
+          <div className="space-y-6">
+            <Card className="p-6 border-t-4 border-t-emerald-500">
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-3">
+                  <div className={cn("p-3 rounded-xl", isOnline ? "bg-emerald-100" : "bg-gray-100")}>
+                    <Zap className={cn("w-6 h-6", isOnline ? "text-emerald-600" : "text-gray-400")} />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-lg">Immediate Care Status</h3>
+                    <p className="text-sm text-muted-foreground">Emergency matching mode</p>
+                  </div>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <div className="flex items-center h-10 w-20 bg-gray-100 rounded-full p-1 cursor-pointer" onClick={() => !isLiveLoading && handleGoLive(!isOnline)}>
+                    <div className={cn(
+                      "h-8 w-8 rounded-full transition-all duration-300 flex items-center justify-center",
+                      isOnline ? "translate-x-10 bg-emerald-600 text-white shadow-lg" : "translate-x-0 bg-white text-gray-400"
+                    )}>
+                      {isLiveLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : (isOnline ? <Check className="w-4 h-4" /> : <X className="w-4 h-4" />)}
+                    </div>
+                  </div>
+                  <span className="text-[10px] uppercase font-bold text-gray-400">{isOnline ? 'Online' : 'Offline'}</span>
+                </div>
               </div>
-              <div>
-                <p className="text-2xl font-bold text-gray-900">
-                  ₹{completedAssignments.reduce((sum, a) => sum + (a.booking?.total_price || 0), 0)}
-                </p>
-                <p className="text-xs text-gray-500">Earnings</p>
-              </div>
+
+              {!isOnline && (
+                <div className="bg-blue-50 p-4 rounded-xl border border-blue-100 flex gap-3 text-blue-800">
+                  <Shield className="w-5 h-5 text-blue-600 shrink-0" />
+                  <div className="text-sm">
+                    <p className="font-bold">Location Verification</p>
+                    <p className="opacity-90">To go live, we'll verify your current location. You must be within your assigned delivery area.</p>
+                  </div>
+                </div>
+              )}
+
+              {isOnline && (
+                <div className="space-y-4">
+                  <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-100 flex items-center gap-4">
+                    <div className="w-3 h-3 bg-emerald-500 rounded-full animate-ping" />
+                    <div>
+                      <p className="text-sm font-bold text-emerald-800">Scanner Active</p>
+                      <p className="text-xs text-emerald-700">Listening for emergency requests nearby...</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <Card className="p-3 bg-gray-50 border-none">
+                      <p className="text-[10px] uppercase text-gray-500 font-bold mb-1">Assigned Areas</p>
+                      <p className="text-sm font-bold">{areas.length} Primary Zones</p>
+                    </Card>
+                    <Card className="p-3 bg-gray-50 border-none">
+                      <p className="text-[10px] uppercase text-gray-500 font-bold mb-1">Avg Response</p>
+                      <p className="text-sm font-bold">---</p>
+                    </Card>
+                  </div>
+                </div>
+              )}
+            </Card>
+
+            <div className="space-y-3">
+              <h4 className="text-sm font-bold uppercase text-gray-500 flex items-center gap-2">
+                <MapPin className="w-4 h-4" /> Assigned Areas
+              </h4>
+              {areas.map((item: any) => (
+                <Card key={item.id} className="p-4 flex items-center justify-between">
+                  <div>
+                    <p className="font-semibold">{item.area.name}</p>
+                    <p className="text-xs text-muted-foreground">{item.area.city}</p>
+                  </div>
+                  <Badge variant="secondary" className="bg-emerald-50 text-emerald-700">Authorized</Badge>
+                </Card>
+              ))}
+              {areas.length === 0 && (
+                <Card className="p-8 text-center bg-gray-50 border-dashed">
+                  <p className="text-sm text-muted-foreground">No serviceable areas assigned yet.</p>
+                </Card>
+              )}
             </div>
-          </Card>
-          <Card className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-amber-100 flex items-center justify-center">
-                <Star className="w-5 h-5 text-amber-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold text-gray-900">{nurseProfile.rating}</p>
-                <p className="text-xs text-gray-500">Rating</p>
-              </div>
+          </div>
+        )}
+
+        {activeSection === 'inventory' && (
+          <div className="space-y-4">
+            <div className="flex gap-4 mb-2">
+              <Card className="p-4 flex-1">
+                <p className="text-[10px] uppercase text-gray-500 font-bold mb-1">Total Stock</p>
+                <p className="text-2xl font-bold">{inventory.length}</p>
+              </Card>
+              <Card className="p-4 flex-1">
+                <p className="text-[10px] uppercase text-gray-500 font-bold mb-1">Kit Items</p>
+                <p className="text-2xl font-bold">{inventory.filter((i: any) => i.consumable.category === 'Medical Kit').length}</p>
+              </Card>
             </div>
-          </Card>
-        </div>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-3 mb-6">
-            <TabsTrigger value="pending">
-              New ({pendingAssignments.length})
-            </TabsTrigger>
-            <TabsTrigger value="active">
-              Active ({activeAssignments.length})
-            </TabsTrigger>
-            <TabsTrigger value="completed">
-              Done ({completedAssignments.length})
-            </TabsTrigger>
-          </TabsList>
+            <div className="space-y-3">
+              <h4 className="text-sm font-bold uppercase text-gray-500">Items in your possession</h4>
+              {inventory.map((item: any) => (
+                <Card key={item.id} className="p-4 flex items-center gap-4">
+                  <div className="w-12 h-12 bg-primary/5 rounded-xl flex items-center justify-center">
+                    <Package className="w-6 h-6 text-primary" />
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between">
+                      <p className="font-bold">{item.consumable.name}</p>
+                      <p className="text-xs font-mono bg-gray-100 px-2 py-1 rounded">S/N: {item.serialNumber}</p>
+                    </div>
+                    <div className="flex items-center gap-3 mt-1">
+                      <span className="text-xs text-muted-foreground">Batch: {item.batchNumber}</span>
+                      <span className="text-xs text-muted-foreground">Expires: {format(new Date(item.expiryDate), 'MMM yyyy')}</span>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+              {inventory.length === 0 && (
+                <div className="py-20 text-center">
+                  <Package className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                  <p className="text-gray-500">No inventory assigned to you.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
-          <TabsContent value="pending" className="space-y-4">
-            {!isOnline ? (
-              <Card className="p-8 text-center">
-                <AlertCircle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                <h3 className="font-semibold text-gray-900 mb-2">You're offline</h3>
-                <p className="text-gray-500 mb-4">Go online to see new jobs</p>
-                <Button onClick={() => setIsOnline(true)}>Go Online</Button>
-              </Card>
-            ) : assignmentsLoading ? (
-              <div className="flex justify-center py-12">
-                <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        {activeSection === 'profile' && (
+          <div className="space-y-6">
+            <Card className="p-6">
+              <div className="flex items-center gap-4 mb-6">
+                <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center text-primary text-2xl font-bold">
+                  {nurseProfile.name[0]}
+                </div>
+                <div>
+                  <h3 className="font-bold text-xl">{nurseProfile.name}</h3>
+                  <div className="flex items-center gap-2 mt-1">
+                    <Badge className="bg-emerald-100 text-emerald-700 border-none">Verified Nurse</Badge>
+                    <div className="flex items-center gap-1 text-sm text-gray-500">
+                      <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+                      {nurseProfile.rating} ({nurseProfile.reviews} reviews)
+                    </div>
+                  </div>
+                </div>
               </div>
-            ) : pendingAssignments.length === 0 ? (
-              <Card className="p-8 text-center">
-                <Clock className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                <h3 className="font-semibold text-gray-900 mb-2">No new jobs</h3>
-                <p className="text-gray-500">New assignments will appear here</p>
-              </Card>
-            ) : (
-              pendingAssignments.map(assignment => (
-                <AssignmentCard 
-                  key={assignment.id} 
-                  assignment={assignment} 
-                  onAccept={() => handleAccept(assignment)}
-                  onReject={() => handleReject(assignment)}
-                />
-              ))
-            )}
-          </TabsContent>
 
-          <TabsContent value="active" className="space-y-4">
-            {activeAssignments.length === 0 ? (
-              <Card className="p-8 text-center">
-                <Calendar className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                <h3 className="font-semibold text-gray-900 mb-2">No active jobs</h3>
-                <p className="text-gray-500">Accept jobs from the New tab</p>
-              </Card>
-            ) : (
-              activeAssignments.map(assignment => (
-                <AssignmentCard 
-                  key={assignment.id} 
-                  assignment={assignment} 
-                  onStart={() => setSelectedAssignment(assignment)}
-                  isActive
-                />
-              ))
-            )}
-          </TabsContent>
+              <div className="space-y-4">
+                <h4 className="font-bold flex items-center gap-2">
+                  <Shield className="w-5 h-5 text-primary" /> Authorized Services
+                </h4>
+                <div className="space-y-2">
+                  {allServices.map((service: any) => {
+                    const isAuthorized = authorizedServices.some(s => s.serviceId === service.id);
+                    return (
+                      <div key={service.id} className="flex items-center justify-between p-3 border rounded-xl bg-white shadow-sm">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-lg bg-gray-50 flex items-center justify-center">
+                            <Stethoscope className="w-5 h-5 text-gray-400" />
+                          </div>
+                          <span className="text-sm font-medium">{service.name}</span>
+                        </div>
+                        <Checkbox
+                          checked={isAuthorized}
+                          onCheckedChange={() => handleToggleService(service.id)}
+                          className="w-6 h-6 data-[state=checked]:bg-emerald-600 data-[state=checked]:border-none"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </Card>
 
-          <TabsContent value="completed" className="space-y-4">
-            {completedAssignments.length === 0 ? (
-              <Card className="p-8 text-center">
-                <Check className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                <h3 className="font-semibold text-gray-900 mb-2">No completed jobs yet</h3>
-                <p className="text-gray-500">Completed visits will appear here</p>
-              </Card>
-            ) : (
-              completedAssignments.map(assignment => (
-                <AssignmentCard key={assignment.id} assignment={assignment} isCompleted />
-              ))
-            )}
-          </TabsContent>
-        </Tabs>
+            <Card className="p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h4 className="font-bold flex items-center gap-2">
+                  <Clock className="w-5 h-5 text-primary" /> Weekly Schedule
+                </h4>
+                <Button variant="outline" size="sm">Modify</Button>
+              </div>
+              <div className="space-y-3">
+                {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map(day => (
+                  <div key={day} className="flex items-center justify-between text-sm py-2 border-b last:border-0">
+                    <span className="text-gray-600">{day}</span>
+                    <span className="font-medium">09:00 AM - 06:00 PM</span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            <Button variant="destructive" className="w-full h-12" onClick={() => navigate('/logout')}>
+              <LogIn className="w-4 h-4 mr-2 rotate-180" /> Logout
+            </Button>
+          </div>
+        )}
       </main>
+
+      {/* Bottom Navigation */}
+      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 px-6 py-3 shadow-[0_-4px_10px_rgba(0,0,0,0.05)] z-50">
+        <div className="max-w-3xl mx-auto flex items-center justify-between">
+          <button
+            onClick={() => setActiveSection('jobs')}
+            className={cn("flex flex-col items-center gap-1 min-w-[64px]", activeSection === 'jobs' ? "text-emerald-600" : "text-gray-400")}
+          >
+            <div className={cn("p-1 rounded-lg transition-colors", activeSection === 'jobs' ? "bg-emerald-50" : "")}>
+              <LayoutDashboard className="w-6 h-6" />
+            </div>
+            <span className="text-[10px] font-bold uppercase tracking-wider">Jobs</span>
+          </button>
+
+          <button
+            onClick={() => setActiveSection('live')}
+            className={cn("flex flex-col items-center gap-1 min-w-[64px]", activeSection === 'live' ? "text-emerald-600" : "text-gray-400")}
+          >
+            <div className={cn("p-1 rounded-lg transition-colors", activeSection === 'live' ? "bg-emerald-50" : "")}>
+              <Zap className="w-6 h-6" />
+            </div>
+            <span className="text-[10px] font-bold uppercase tracking-wider">Live</span>
+          </button>
+
+          <div className="w-px h-8 bg-gray-100 mx-2" />
+
+          <button
+            onClick={() => setActiveSection('inventory')}
+            className={cn("flex flex-col items-center gap-1 min-w-[64px]", activeSection === 'inventory' ? "text-emerald-600" : "text-gray-400")}
+          >
+            <div className={cn("p-1 rounded-lg transition-colors", activeSection === 'inventory' ? "bg-emerald-50" : "")}>
+              <Package className="w-6 h-6" />
+            </div>
+            <span className="text-[10px] font-bold uppercase tracking-wider">Inventory</span>
+          </button>
+
+          <button
+            onClick={() => setActiveSection('profile')}
+            className={cn("flex flex-col items-center gap-1 min-w-[64px]", activeSection === 'profile' ? "text-emerald-600" : "text-gray-400")}
+          >
+            <div className={cn("p-1 rounded-lg transition-colors", activeSection === 'profile' ? "bg-emerald-50" : "")}>
+              <User className="w-6 h-6" />
+            </div>
+            <span className="text-[10px] font-bold uppercase tracking-wider">Profile</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }
 
-function AssignmentCard({ 
-  assignment, 
-  onAccept, 
+function AssignmentCard({
+  assignment,
+  onAccept,
   onReject,
   onStart,
   isActive = false,
   isCompleted = false
-}: { 
-  assignment: Assignment; 
+}: {
+  assignment: Assignment;
   onAccept?: () => void;
   onReject?: () => void;
   onStart?: () => void;
@@ -866,7 +1692,7 @@ function AssignmentCard({
   isCompleted?: boolean;
 }) {
   const booking = assignment.booking;
-  
+
   return (
     <Card className="p-5" data-testid={`assignment-${assignment.id}`}>
       <div className="flex items-start justify-between mb-3">
@@ -909,8 +1735,8 @@ function AssignmentCard({
       {isActive && (
         <div className="flex gap-2">
           {booking?.address?.lat && booking?.address?.lng && (
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               className="flex-1"
               onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${booking.address.lat},${booking.address.lng}`, '_blank')}
               data-testid={`button-navigate-${assignment.id}`}

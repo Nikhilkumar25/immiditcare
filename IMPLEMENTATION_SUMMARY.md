@@ -160,6 +160,6 @@ All changes maintain the existing:
 - Pay-after-service model
 - Transparent add-ons
 - Trust markers
-- Instant Help emergency feature
+- Instant Care emergency feature
 
 No UI structure changed - only backend integration added.

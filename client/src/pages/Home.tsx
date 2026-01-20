@@ -8,8 +8,10 @@ import { ServiceCard } from '@/components/ServiceCard';
 import { TrustBadges } from '@/components/TrustBadges';
 import { Header } from '@/components/layout/Header';
 import { AddressBar } from '@/components/AddressBar';
-import { services } from '@/lib/data';
 import { Link } from 'wouter';
+import { useQuery } from '@tanstack/react-query';
+import { supabaseApi } from '@/lib/supabase-api';
+import { Service as ServiceType } from '@/lib/data';
 
 const categories = [
   { id: 'all', name: 'All Services' },
@@ -22,6 +24,17 @@ const categories = [
 export default function Home() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
+
+  const { data: servicesData = [], isLoading } = useQuery({
+    queryKey: ['services'],
+    queryFn: () => supabaseApi.getServices(),
+  });
+
+  const services: ServiceType[] = servicesData.map(s => ({
+    ...s,
+    popular: s.popular || false,
+    addOns: (s.addOns as any) || []
+  }));
 
   const filteredServices = services.filter(service => {
     const matchesSearch = service.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -36,13 +49,13 @@ export default function Home() {
     <div className="min-h-screen bg-gray-50">
       <Header />
       <AddressBar />
-      
+
       <section className="relative bg-gradient-to-br from-white via-primary/5 to-white overflow-hidden">
         <div className="absolute inset-0 opacity-30">
           <div className="absolute top-20 right-20 w-72 h-72 bg-primary/20 rounded-full blur-3xl" />
           <div className="absolute bottom-10 left-10 w-96 h-96 bg-accent/10 rounded-full blur-3xl" />
         </div>
-        
+
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 md:py-16 relative">
           <div className="grid md:grid-cols-2 gap-8 items-center">
             <div>
@@ -50,14 +63,14 @@ export default function Home() {
                 <Sparkles className="w-3 h-3 mr-1" />
                 Trusted by 50,000+ families
               </Badge>
-              
+
               <h1 className="text-4xl md:text-5xl font-bold text-gray-900 leading-tight mb-4">
                 Expert Nursing Care,
                 <span className="text-gradient block">Delivered Instantly</span>
               </h1>
-              
+
               <p className="text-lg text-gray-600 mb-8">
-                Book certified nurses for health checkups, IV therapy, wound care, vaccinations and more. 
+                Book certified nurses for health checkups, IV therapy, wound care, vaccinations and more.
                 Professional care at your doorstep, when you need it.
               </p>
 
@@ -76,9 +89,9 @@ export default function Home() {
               <div className="flex items-center gap-6 mt-8 text-sm text-gray-600">
                 <div className="flex items-center gap-2">
                   <div className="flex -space-x-2">
-                    {[1,2,3].map(i => (
+                    {[1, 2, 3].map(i => (
                       <div key={i} className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-primary/70 border-2 border-white flex items-center justify-center text-white text-xs font-medium">
-                        {['PS', 'AR', 'MK'][i-1]}
+                        {['PS', 'AR', 'MK'][i - 1]}
                       </div>
                     ))}
                   </div>
@@ -100,7 +113,7 @@ export default function Home() {
                       <Zap className="w-8 h-8 text-white" />
                     </div>
                     <div>
-                      <h3 className="text-2xl font-bold">Instant Help</h3>
+                      <h3 className="text-2xl font-bold">Instant Care</h3>
                       <p className="text-red-100">Get a nurse in minutes</p>
                     </div>
                   </div>
@@ -129,14 +142,14 @@ export default function Home() {
       </section>
 
       <div className="md:hidden max-w-7xl mx-auto px-4 sm:px-6 -mt-4 mb-6 relative z-10">
-        <Link href="/instant-help">
+        <Link href="/instant-care">
           <Card className="p-4 bg-gradient-to-r from-red-500 to-red-600 text-white" data-testid="card-instant-help-mobile">
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center">
                 <Zap className="w-6 h-6 text-white" />
               </div>
               <div className="flex-1">
-                <h3 className="font-bold text-lg">Instant Help</h3>
+                <h3 className="font-bold text-lg">Instant Care</h3>
                 <p className="text-red-100 text-sm">Get a nurse in 15-20 minutes</p>
               </div>
               <ChevronRight className="w-6 h-6" />
@@ -158,17 +171,23 @@ export default function Home() {
             </Button>
           </Link>
         </div>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {popularServices.map(service => (
-            <ServiceCard key={service.id} service={service} />
-          ))}
-        </div>
+
+        {isLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[1, 2, 3].map(i => <div key={i} className="h-48 bg-gray-100 rounded-xl animate-pulse" />)}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {popularServices.map(service => (
+              <ServiceCard key={service.id} service={service} />
+            ))}
+          </div>
+        )}
       </section>
 
       <section id="all-services" className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
         <h2 className="text-2xl font-bold text-gray-900 mb-6">All Services</h2>
-        
+
         <div className="flex gap-2 mb-6 overflow-x-auto pb-2 scrollbar-hide">
           {categories.map(cat => (
             <Button
@@ -185,12 +204,16 @@ export default function Home() {
         </div>
 
         <div className="grid gap-3">
-          {filteredServices.map(service => (
-            <ServiceCard key={service.id} service={service} compact />
-          ))}
+          {isLoading ? (
+            [1, 2, 3, 4].map(i => <div key={i} className="h-24 bg-gray-100 rounded-xl animate-pulse" />)
+          ) : (
+            filteredServices.map(service => (
+              <ServiceCard key={service.id} service={service} compact />
+            ))
+          )}
         </div>
 
-        {filteredServices.length === 0 && (
+        {!isLoading && filteredServices.length === 0 && (
           <div className="text-center py-12 text-gray-500">
             No services found matching your search.
           </div>
@@ -203,7 +226,7 @@ export default function Home() {
             Are you a certified nurse?
           </h2>
           <p className="text-primary-foreground/80 mb-8 max-w-xl mx-auto">
-            Join our network of healthcare professionals. Flexible hours, competitive pay, 
+            Join our network of healthcare professionals. Flexible hours, competitive pay,
             and the opportunity to make a real difference in patients' lives.
           </p>
           <Link href="/nurse">

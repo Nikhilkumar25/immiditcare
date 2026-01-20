@@ -1,5 +1,10 @@
 import { supabase } from './supabase';
-import type { Booking, Nurse, Profile, Address } from '@shared/schema';
+import type {
+  Booking, Nurse, Profile, Address, Service,
+  BookingActivity, BookingConsumable,
+  BookingChecklist, DoctorTask, Consumable, ConsumableTracking,
+  BookingCommunication, VitalRecord
+} from '@shared/schema';
 
 // Helper to convert camelCase to snake_case for Supabase
 function toSnakeCase(obj: any): any {
@@ -12,11 +17,18 @@ function toSnakeCase(obj: any): any {
 }
 
 // Helper to convert snake_case to camelCase from Supabase
+// Helper to convert snake_case to camelCase from Supabase
 function toCamelCase(obj: any): any {
+  if (Array.isArray(obj)) {
+    return obj.map(v => toCamelCase(v));
+  }
+  if (obj === null || typeof obj !== 'object' || obj instanceof Date) {
+    return obj;
+  }
   const result: any = {};
   for (const key in obj) {
     const camelKey = key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
-    result[camelKey] = obj[key];
+    result[camelKey] = toCamelCase(obj[key]);
   }
   return result;
 }
@@ -40,7 +52,7 @@ export const supabaseApi = {
       .select('*')
       .eq('id', id)
       .single();
-    
+
     if (error) {
       if (error.code === 'PGRST116') return null;
       throw error;
@@ -98,13 +110,23 @@ export const supabaseApi = {
   },
 
   // Bookings
+  getBooking: async (id: string): Promise<Booking> => {
+    const { data, error } = await supabase
+      .from('bookings')
+      .select('*, nurse:nurses(*)')
+      .eq('id', id)
+      .single();
+
+    if (error) throw error;
+    return toCamelCase(data);
+  },
   getUserBookings: async (userId: string): Promise<Booking[]> => {
     const { data, error } = await supabase
       .from('bookings')
-      .select('*')
+      .select('*, nurse:nurses(*)')
       .eq('user_id', userId)
       .order('scheduled_date', { ascending: false });
-    
+
     if (error) throw error;
     return (data || []).map(toCamelCase);
   },
@@ -126,7 +148,7 @@ export const supabaseApi = {
       .insert(snakeBooking)
       .select()
       .single();
-    
+
     if (error) throw error;
     return toCamelCase(data);
   },
@@ -139,7 +161,7 @@ export const supabaseApi = {
       .eq('id', id)
       .select()
       .single();
-    
+
     if (error) throw error;
     return toCamelCase(data);
   },
@@ -161,13 +183,13 @@ export const supabaseApi = {
   // Nurses
   getNurses: async (availableOnly = false): Promise<Nurse[]> => {
     let query = supabase.from('nurses').select('*');
-    
+
     if (availableOnly) {
       query = query.eq('available', true);
     }
-    
+
     const { data, error } = await query;
-    
+
     if (error) throw error;
     return (data || []).map(toCamelCase);
   },
@@ -178,7 +200,7 @@ export const supabaseApi = {
       .select('*')
       .eq('id', id)
       .single();
-    
+
     if (error) throw error;
     return toCamelCase(data);
   },
@@ -232,11 +254,11 @@ export const supabaseApi = {
       p_polygon: areaData.geometry,
       p_city: areaData.city || null,
     });
-    
+
     if (error) {
       throw new Error(error.message || 'Failed to create serviceable area');
     }
-    
+
     return data;
   },
 
@@ -264,16 +286,267 @@ export const supabaseApi = {
     }
   },
 
-  checkAddressServiceability: async (latitude: string, longitude: string): Promise<{ isServiceable: boolean; area: any }> => {
-    const response = await fetch('/api/check-serviceability', {
+  async checkServiceAvailability(lat: number, lng: number, serviceId: string): Promise<{
+    serviceable: boolean;
+    areaId?: string;
+    areaName?: string;
+    availableProviders?: any[];
+    message?: string;
+  }> {
+    const response = await fetch('/api/check-service-availability', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ latitude, longitude }),
+      body: JSON.stringify({ lat, lng, serviceId }),
     });
     if (!response.ok) {
       const data = await response.json();
-      throw new Error(data.error || 'Failed to check serviceability');
+      throw new Error(data.error || 'Failed to check availability');
     }
     return await response.json();
+  },
+
+  // Services
+  getServices: async (): Promise<Service[]> => {
+    const response = await fetch('/api/services');
+    if (!response.ok) throw new Error('Failed to fetch services');
+    const data = await response.json();
+    return (data || []).map(toCamelCase);
+  },
+
+  getService: async (id: string): Promise<Service> => {
+    const response = await fetch(`/api/services/${id}`);
+    if (!response.ok) throw new Error('Failed to fetch service');
+    const data = await response.json();
+    return toCamelCase(data);
+  },
+
+  // Booking Execution (Phases)
+  getBookingPhases: async (bookingId: string): Promise<{ activities: BookingActivity[]; consumables: BookingConsumable[]; vitals: any[] }> => {
+    const response = await fetch(`/api/bookings/${bookingId}/phases`);
+    if (!response.ok) throw new Error('Failed to fetch phases');
+    const data = await response.json();
+    return {
+      activities: (data.activities || []).map(toCamelCase),
+      consumables: (data.consumables || []).map(toCamelCase),
+      vitals: (data.vitals || []).map(toCamelCase)
+    };
+  },
+
+  updateBookingActivity: async (bookingId: string, activityId: string, status: string): Promise<BookingActivity> => {
+    const response = await fetch(`/api/bookings/${bookingId}/activities/${activityId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (!response.ok) throw new Error('Failed to update activity');
+    const data = await response.json();
+    return toCamelCase(data);
+  },
+
+  updateBookingConsumable: async (bookingId: string, consumableId: string, status: string, quantity?: number): Promise<BookingConsumable> => {
+    const response = await fetch(`/api/bookings/${bookingId}/consumables/${consumableId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, quantity }),
+    });
+    if (!response.ok) throw new Error('Failed to update consumable');
+    const data = await response.json();
+    return toCamelCase(data);
+  },
+
+  // Payments
+  createRazorpayOrder: async (bookingId: string): Promise<any> => {
+    const response = await fetch(`/api/bookings/${bookingId}/create-razorpay-order`, {
+      method: 'POST'
+    });
+    if (!response.ok) throw new Error('Failed to create payment order');
+    return await response.json();
+  },
+
+  verifyPayment: async (bookingId: string, paymentData: any): Promise<any> => {
+    const response = await fetch(`/api/bookings/${bookingId}/verify-payment`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(paymentData),
+    });
+    if (!response.ok) throw new Error('Failed to verify payment');
+    return await response.json();
+  },
+
+  // New Enhanced APIs
+  getBookingChecklists: async (bookingId: string): Promise<BookingChecklist[]> => {
+    const response = await fetch(`/api/bookings/${bookingId}/checklists`);
+    if (!response.ok) throw new Error('Failed to fetch checklists');
+    const data = await response.json();
+    return (data || []).map(toCamelCase);
+  },
+
+  updateChecklist: async (checklistId: string, updates: Partial<BookingChecklist>): Promise<BookingChecklist> => {
+    const response = await fetch(`/api/checklists/${checklistId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    });
+    if (!response.ok) throw new Error('Failed to update checklist');
+    const data = await response.json();
+    return toCamelCase(data);
+  },
+
+  getDoctorTasks: async (bookingId: string): Promise<DoctorTask[]> => {
+    const response = await fetch(`/api/bookings/${bookingId}/doctor-tasks`);
+    if (!response.ok) throw new Error('Failed to fetch doctor tasks');
+    const data = await response.json();
+    return (data || []).map(toCamelCase);
+  },
+
+  requestDoctorConsultation: async (bookingId: string, nurseId: string): Promise<any> => {
+    const response = await fetch('/api/doctor-tasks/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bookingId, nurseId }),
+    });
+    if (!response.ok) throw new Error('Failed to request consultation');
+    return response.json();
+  },
+
+  createDoctorTask: async (task: Partial<DoctorTask>): Promise<DoctorTask> => {
+    const response = await fetch('/api/doctor-tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(task),
+    });
+    if (!response.ok) throw new Error('Failed to create doctor task');
+    const data = await response.json();
+    return toCamelCase(data);
+  },
+
+  updateDoctorTask: async (taskId: string, updates: Partial<DoctorTask>): Promise<DoctorTask> => {
+    const response = await fetch(`/api/doctor-tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    });
+    if (!response.ok) throw new Error('Failed to update doctor task');
+    const data = await response.json();
+    return toCamelCase(data);
+  },
+
+  getConsumables: async (): Promise<Consumable[]> => {
+    const response = await fetch('/api/consumables');
+    if (!response.ok) throw new Error('Failed to fetch consumables');
+    const data = await response.json();
+    return (data || []).map(toCamelCase);
+  },
+
+  useConsumable: async (trackingData: { serialNumber: string; bookingId: string; nurseId: string; notes?: string }): Promise<ConsumableTracking> => {
+    const response = await fetch('/api/consumable-tracking/use', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(trackingData),
+    });
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.error || 'Failed to use consumable');
+    }
+    const data = await response.json();
+    return toCamelCase(data);
+  },
+
+  verifyOtp: async (bookingId: string, otp: string, type: 'arrival' | 'closing'): Promise<{ success: boolean; booking: Booking }> => {
+    const response = await fetch(`/api/bookings/${bookingId}/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ otp, type }),
+    });
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.error || 'Failed to verify OTP');
+    }
+    const data = await response.json();
+    return {
+      success: data.success,
+      booking: toCamelCase(data.booking)
+    };
+  },
+
+  getBookingCommunications: async (bookingId: string): Promise<BookingCommunication[]> => {
+    const response = await fetch(`/api/bookings/${bookingId}/communications`);
+    if (!response.ok) throw new Error('Failed to fetch communications');
+    const data = await response.json();
+    return (data || []).map(toCamelCase);
+  },
+
+  logCommunication: async (comm: Partial<BookingCommunication>): Promise<BookingCommunication> => {
+    const response = await fetch('/api/communications', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(comm),
+    });
+    if (!response.ok) throw new Error('Failed to log communication');
+    const data = await response.json();
+    return toCamelCase(data);
+  },
+
+  getBookingVitals: async (bookingId: string): Promise<VitalRecord[]> => {
+    const { data, error } = await supabase
+      .from('vital_records')
+      .select('*')
+      .eq('booking_id', bookingId)
+    if (error) throw error;
+    return (data || []).map(toCamelCase);
+  },
+
+  getNurseInventory: async (nurseId: string): Promise<any[]> => {
+    const response = await fetch(`/api/nurse/${nurseId}/inventory`);
+    if (!response.ok) throw new Error('Failed to fetch inventory');
+    const data = await response.json();
+    return (data || []).map(toCamelCase);
+  },
+
+  getNurseAreas: async (nurseId: string): Promise<any[]> => {
+    const response = await fetch(`/api/nurse/${nurseId}/areas`);
+    if (!response.ok) throw new Error('Failed to fetch areas');
+    const data = await response.json();
+    return (data || []).map(toCamelCase);
+  },
+
+  getNurseServices: async (nurseId: string): Promise<any[]> => {
+    const response = await fetch(`/api/nurse/${nurseId}/services`);
+    if (!response.ok) throw new Error('Failed to fetch services');
+    const data = await response.json();
+    return (data || []).map(toCamelCase);
+  },
+
+  updateNurseServices: async (nurseId: string, serviceIds: string[]): Promise<any> => {
+    const response = await fetch(`/api/nurse/${nurseId}/services`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ serviceIds }),
+    });
+    if (!response.ok) throw new Error('Failed to update authorized services');
+    return response.json();
+  },
+
+  goLive: async (nurseId: string, lat: number, lng: number, isOnline: boolean): Promise<any> => {
+    const response = await fetch(`/api/nurse/${nurseId}/go-live`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat, lng, isOnline }),
+    });
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.message || errorData.error || 'Failed to toggle live status');
+    }
+    return response.json();
+  },
+
+  updateAvailabilitySlots: async (nurseId: string, slots: any[]): Promise<any> => {
+    const response = await fetch(`/api/nurse/${nurseId}/availability`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slots }),
+    });
+    if (!response.ok) throw new Error('Failed to update availability schedule');
+    return response.json();
   },
 };

@@ -53,7 +53,7 @@ Preferred communication style: Simple, everyday language.
 - Multi-step booking flow with date/time selection
 - Address management with manual fallback option
 - Prescription upload support
-- Real-time nurse matching for instant help
+- Real-time nurse matching for instant care
 - Admin dashboard with booking, nurse, and service area management
 - **Nurse Onboarding System**: Admin-controlled nurse registration workflow
   - Public 4-step application form (`/nurse/apply`): personal details, qualifications, location/experience, document upload
