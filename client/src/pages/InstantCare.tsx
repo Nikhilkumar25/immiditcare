@@ -18,7 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabaseApi } from '@/lib/supabase-api';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -30,14 +30,7 @@ import { useEffect } from 'react';
 
 type Step = 'issue' | 'location' | 'searching' | 'matched' | 'arriving';
 
-const emergencyIssues = [
-  { id: 'iv-urgent', label: 'Urgent IV/Drip Required', icon: '💉', eta: '15-20 min' },
-  { id: 'wound-bleeding', label: 'Wound/Bleeding Care', icon: '🩹', eta: '15-25 min' },
-  { id: 'injection', label: 'Emergency Injection', icon: '💊', eta: '10-15 min' },
-  { id: 'fever-care', label: 'High Fever Care', icon: '🌡️', eta: '20-30 min' },
-  { id: 'elderly-help', label: 'Elderly Emergency', icon: '👴', eta: '15-20 min' },
-  { id: 'other', label: 'Other Urgent Care', icon: '🏥', eta: '20-30 min' },
-];
+// emergencyIssues is now derived from services
 
 export default function InstantCare() {
   const [, navigate] = useLocation();
@@ -48,6 +41,9 @@ export default function InstantCare() {
   const [additionalInfo, setAdditionalInfo] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [matchedNurse, setMatchedNurse] = useState<any>(null);
+  const [priceMultiplier, setPriceMultiplier] = useState(1.0);
+  const [isBookingCreating, setIsBookingCreating] = useState(false);
+  const [currentBooking, setCurrentBooking] = useState<any>(null);
   const { toast } = useToast();
 
   const { data: services } = useQuery({
@@ -67,7 +63,10 @@ export default function InstantCare() {
     }
   }, [addresses, selectedAddress]);
 
-  const selectedIssueData = emergencyIssues.find(i => i.id === selectedIssue);
+  // Filter only eligible services
+  const immediateServices = services?.filter((s: any) => s.immediateCareEligible) || [];
+
+  const selectedIssueData = immediateServices.find((s: any) => s.id === selectedIssue);
 
   const handleConfirmLocation = async () => {
     if (!selectedAddress) {
@@ -78,7 +77,8 @@ export default function InstantCare() {
 
     // Find a service ID that matches requirements (mock logic for now - picking first available or specific)
     // Ideally we map selectedIssue to a real service ID
-    const serviceId = services?.[0]?.id;
+    // Use selectedIssue as service ID directly
+    const serviceId = selectedIssue;
 
     if (!serviceId) {
       toast({ title: "Error", description: "Service configuration error.", variant: "destructive" });
@@ -104,6 +104,8 @@ export default function InstantCare() {
       }
 
       setMatchedNurse(res.availableProviders[0]);
+      setPriceMultiplier(res.immediateCarePriceMultiplier || 1.5);
+
       // Simulate search delay for effect
       setTimeout(() => {
         setStep('matched');
@@ -116,8 +118,43 @@ export default function InstantCare() {
     }
   };
 
-  const handleConfirmNurse = () => {
-    setStep('arriving');
+  const handleConfirmNurse = async () => {
+    if (!user || !matchedNurse || !selectedAddress || !selectedIssueData) return;
+
+    setIsBookingCreating(true);
+    try {
+      const service = selectedIssueData;
+      const basePrice = service.basePrice || 0;
+      const totalPrice = Math.round(basePrice * priceMultiplier);
+
+      const booking = await supabaseApi.createInstantBooking({
+        userId: user.id,
+        nurseId: matchedNurse.id,
+        addressId: selectedAddress.id,
+        serviceId: service.id,
+        lat: parseFloat(selectedAddress.latitude || '0'),
+        lng: parseFloat(selectedAddress.longitude || '0'),
+        patientNotes: additionalInfo
+      });
+
+      setCurrentBooking(booking);
+      setStep('arriving');
+
+      toast({
+        title: "Booking Confirmed",
+        description: "Your nurse is on the way!",
+      });
+
+    } catch (error: any) {
+      console.error(error);
+      toast({
+        title: "Booking Failed",
+        description: error.message || "Could not book your nurse.",
+        variant: "destructive"
+      });
+    } finally {
+      setIsBookingCreating(false);
+    }
   };
 
   return (
@@ -162,36 +199,42 @@ export default function InstantCare() {
             </div>
 
             <div className="grid gap-3">
-              {emergencyIssues.map(issue => (
-                <button
-                  key={issue.id}
-                  onClick={() => setSelectedIssue(issue.id)}
-                  className={cn(
-                    "flex items-center gap-4 p-4 rounded-xl border-2 text-left transition-all",
-                    selectedIssue === issue.id
-                      ? "border-red-500 bg-red-50"
-                      : "border-gray-100 hover:border-red-200 bg-white"
-                  )}
-                  data-testid={`issue-${issue.id}`}
-                >
-                  <div className="w-12 h-12 rounded-xl bg-gray-100 flex items-center justify-center text-2xl">
-                    {issue.icon}
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-semibold text-gray-900">{issue.label}</p>
-                    <div className="flex items-center gap-2 mt-1">
-                      <Clock className="w-3.5 h-3.5 text-red-500" />
-                      <span className="text-sm text-red-600 font-medium">ETA: {issue.eta}</span>
+              {immediateServices.length === 0 ? (
+                <div className="text-center p-4 text-gray-500">No immediate care services available at the moment.</div>
+              ) : (
+                immediateServices.map((service: any) => (
+                  <button
+                    key={service.id}
+                    onClick={() => setSelectedIssue(service.id)}
+                    className={cn(
+                      "flex items-center gap-4 p-4 rounded-xl border-2 text-left transition-all",
+                      selectedIssue === service.id
+                        ? "border-red-500 bg-red-50"
+                        : "border-gray-100 hover:border-red-200 bg-white"
+                    )}
+                    data-testid={`issue-${service.id}`}
+                  >
+                    <div className="w-12 h-12 rounded-xl bg-gray-100 flex items-center justify-center text-2xl">
+                      {/* Use regex to extract emoji or use default */}
+                      {/* Simple placeholder logic for icon */}
+                      <Zap className={cn("w-6 h-6", selectedIssue === service.id ? "text-red-500" : "text-gray-400")} />
                     </div>
-                  </div>
-                  <div className={cn(
-                    "w-6 h-6 rounded-full border-2 flex items-center justify-center",
-                    selectedIssue === issue.id ? "border-red-500 bg-red-500" : "border-gray-300"
-                  )}>
-                    {selectedIssue === issue.id && <CheckCircle2 className="w-4 h-4 text-white" />}
-                  </div>
-                </button>
-              ))}
+                    <div className="flex-1">
+                      <p className="font-semibold text-gray-900">{service.name}</p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <Clock className="w-3.5 h-3.5 text-red-500" />
+                        <span className="text-sm text-red-600 font-medium">ETA: 15-20 min</span>
+                        <span className="text-xs text-gray-400 ml-2">₹{service.basePrice}</span>
+                      </div>
+                    </div>
+                    <div className={cn(
+                      "w-6 h-6 rounded-full border-2 flex items-center justify-center",
+                      selectedIssue === service.id ? "border-red-500 bg-red-500" : "border-gray-300"
+                    )}>
+                      {selectedIssue === service.id && <CheckCircle2 className="w-4 h-4 text-white" />}
+                    </div>
+                  </button>
+                )))}
             </div>
 
             <Card className="p-4 bg-amber-50 border-amber-200">
@@ -239,25 +282,81 @@ export default function InstantCare() {
                   value={selectedAddress?.id}
                   onValueChange={(val) => {
                     const addr = addresses.find((a: any) => a.id === val);
-                    if (addr) setSelectedAddress(addr);
+                    if (addr) {
+                      if (addr.isServiceable) {
+                        setSelectedAddress(addr);
+                      } else {
+                        toast({
+                          title: "Outside Service Zone",
+                          description: "This address is outside our active service areas.",
+                          variant: "destructive"
+                        });
+                      }
+                    }
                   }}
                 >
                   {addresses.map((addr: any) => (
                     <div
                       key={addr.id}
                       className={cn(
-                        "flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all",
-                        selectedAddress?.id === addr.id ? "border-red-500 bg-red-50" : "border-gray-100"
+                        "flex items-start gap-3 p-4 rounded-xl border-2 transition-all",
+                        selectedAddress?.id === addr.id ? "border-red-500 bg-red-50" : "border-gray-100",
+                        !addr.isServiceable ? "opacity-60 bg-gray-50 cursor-not-allowed grayscale" : "cursor-pointer"
                       )}
-                      onClick={() => setSelectedAddress(addr)}
+                      onClick={() => {
+                        if (addr.isServiceable) {
+                          setSelectedAddress(addr);
+                        } else {
+                          toast({
+                            title: "Outside Service Zone",
+                            description: "We are expanding rapidly and will be in your area soon.",
+                          });
+                        }
+                      }}
                     >
-                      <RadioGroupItem value={addr.id} className="mt-1" />
+                      <RadioGroupItem value={addr.id} className="mt-1" disabled={!addr.isServiceable} />
                       <div className="flex-1">
                         <div className="flex items-center gap-2">
-                          <MapPin className="w-4 h-4 text-red-500" />
-                          <span className="font-medium text-gray-900">{addr.label}</span>
+                          <MapPin className={cn("w-4 h-4", addr.isServiceable ? "text-red-500" : "text-gray-400")} />
+                          <span className={cn("font-medium", addr.isServiceable ? "text-gray-900" : "text-gray-500")}>
+                            {addr.label}
+                          </span>
+                          {!addr.isServiceable && (
+                            <Badge variant="outline" className="text-[10px] text-red-600 border-red-200 bg-red-50 px-1 py-0 h-4">
+                              Outside Zone
+                            </Badge>
+                          )}
                         </div>
                         <p className="text-sm text-gray-500 mt-1">{addr.full}</p>
+                        {!addr.isServiceable && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="mt-3 text-xs border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 h-7"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (user?.id) {
+                                supabaseApi.createServiceInterest({
+                                  userId: user.id,
+                                  addressId: addr.id
+                                }).then(() => {
+                                  toast({
+                                    title: "Interest Noted!",
+                                    description: "We'll notify you as soon as we launch in your area.",
+                                  });
+                                }).catch((err: any) => {
+                                  toast({
+                                    title: "Error",
+                                    description: "Failed to record interest. Please try again.",
+                                    variant: "destructive"
+                                  });
+                                });
+                              }
+                            }}
+                          >
+                            Notify Me
+                          </Button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -376,7 +475,7 @@ export default function InstantCare() {
               <div className="flex items-center gap-2 p-3 bg-red-50 rounded-lg mb-4">
                 <Clock className="w-5 h-5 text-red-500" />
                 <div>
-                  <span className="font-semibold text-red-700">ETA: {selectedIssueData?.eta}</span>
+                  <span className="font-semibold text-red-700">ETA: 15-20 min</span>
                   <p className="text-xs text-red-600">Distance: 2.3 km away</p>
                 </div>
               </div>
@@ -398,15 +497,15 @@ export default function InstantCare() {
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-gray-500">Service Type</span>
-                  <span className="font-medium">{selectedIssueData?.label}</span>
+                  <span className="font-medium">{selectedIssueData?.name}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-500">Location</span>
                   <span className="font-medium">{selectedAddress.label}</span>
                 </div>
                 <div className="flex justify-between pt-2 border-t">
-                  <span className="text-gray-500">Estimated Cost</span>
-                  <span className="font-bold text-primary">₹599 - ₹899</span>
+                  <span className="text-gray-500">Total Cost (incl. Immediate Care fee)</span>
+                  <span className="font-bold text-primary">₹{Math.round((selectedIssueData?.basePrice || 0) * priceMultiplier)}</span>
                 </div>
               </div>
               <p className="text-xs text-gray-400 mt-3">Final amount based on services provided. Pay after completion.</p>
@@ -415,9 +514,14 @@ export default function InstantCare() {
             <Button
               className="w-full h-14 text-lg bg-red-500 hover:bg-red-600"
               onClick={handleConfirmNurse}
+              disabled={isBookingCreating}
               data-testid="button-confirm-nurse"
             >
-              <CheckCircle2 className="w-5 h-5 mr-2" />
+              {isBookingCreating ? (
+                <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+              ) : (
+                <CheckCircle2 className="w-5 h-5 mr-2" />
+              )}
               Confirm & Track Arrival
             </Button>
           </div>
@@ -439,6 +543,19 @@ export default function InstantCare() {
                 <p className="text-white/60 text-sm">Live Map Tracking</p>
               </div>
             </Card>
+
+            {/* OTP Display for Instant Care */}
+            {currentBooking?.arrivalOtp && (
+              <Card className="bg-amber-50 border-amber-200">
+                <CardContent className="p-6 text-center">
+                  <h3 className="text-lg font-medium text-amber-900 mb-2">Arrival Verification Code</h3>
+                  <p className="text-sm text-amber-700 mb-4">Share this code with the nurse upon arrival</p>
+                  <div className="text-4xl font-mono font-bold text-amber-600 tracking-[0.5em] bg-white py-4 rounded-xl border-dashed border-2 border-amber-300">
+                    {currentBooking.arrivalOtp}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             <Card className="p-5">
               <div className="flex items-center gap-4 mb-4">

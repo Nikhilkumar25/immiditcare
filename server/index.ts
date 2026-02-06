@@ -82,7 +82,12 @@ app.use((req, res, next) => {
 
   // Import routes AFTER updating DATABASE_URL so db.ts uses the IP
   const { registerRoutes } = await import("./routes");
+  const { setupCronJobs } = await import("./cron");
+  const { setupWebSocket } = await import("./websocket");
+
   await registerRoutes(httpServer, app);
+  setupCronJobs();
+  setupWebSocket(httpServer);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;

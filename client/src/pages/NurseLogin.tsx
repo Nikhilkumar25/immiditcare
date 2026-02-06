@@ -11,7 +11,7 @@ import { useAuth } from '@/lib/auth-context';
 type Step = 'phone' | 'otp';
 
 export default function NurseLogin() {
-  const { user, profile } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const [, navigate] = useLocation();
   const [step, setStep] = useState<Step>('phone');
   const [phone, setPhone] = useState('');
@@ -21,7 +21,7 @@ export default function NurseLogin() {
   const [accessDenied, setAccessDenied] = useState(false);
 
   useEffect(() => {
-    if (user && profile) {
+    if (user && !authLoading && profile) {
       if (profile.role === 'nurse' || profile.role === 'admin') {
         navigate('/nurse');
       } else {
@@ -29,7 +29,7 @@ export default function NurseLogin() {
         setError('Your account is not registered as a nurse. Please apply through the nurse application form.');
       }
     }
-  }, [user, profile]);
+  }, [user, profile, loading, navigate]);
 
   const formatPhone = (value: string) => {
     const digits = value.replace(/\D/g, '');
@@ -113,16 +113,16 @@ export default function NurseLogin() {
               Your account is not registered as a nurse. If you want to join immidit as a nurse, please apply through our application form.
             </p>
             <div className="space-y-3">
-              <Button 
-                className="w-full" 
+              <Button
+                className="w-full"
                 onClick={() => navigate('/nurse/apply')}
                 data-testid="button-apply-nurse"
               >
                 Apply as Nurse
               </Button>
-              <Button 
-                variant="outline" 
-                className="w-full" 
+              <Button
+                variant="outline"
+                className="w-full"
                 onClick={handleSignOut}
                 data-testid="button-sign-out"
               >

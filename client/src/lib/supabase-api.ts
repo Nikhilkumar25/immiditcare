@@ -17,7 +17,6 @@ function toSnakeCase(obj: any): any {
 }
 
 // Helper to convert snake_case to camelCase from Supabase
-// Helper to convert snake_case to camelCase from Supabase
 function toCamelCase(obj: any): any {
   if (Array.isArray(obj)) {
     return obj.map(v => toCamelCase(v));
@@ -142,27 +141,35 @@ export const supabaseApi = {
   },
 
   createBooking: async (booking: Partial<Booking>): Promise<Booking> => {
-    const snakeBooking = toSnakeCase(booking);
-    const { data, error } = await supabase
-      .from('bookings')
-      .insert(snakeBooking)
-      .select()
-      .single();
+    // We MUST call the server API to ensure server-side logic (assignments, OTPs, activities) is triggered
+    const response = await fetch('/api/bookings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(booking),
+    });
 
-    if (error) throw error;
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.error || 'Failed to create booking');
+    }
+
+    const data = await response.json();
     return toCamelCase(data);
   },
 
   updateBooking: async (id: string, updates: Partial<Booking>): Promise<Booking> => {
-    const snakeUpdates = toSnakeCase(updates);
-    const { data, error } = await supabase
-      .from('bookings')
-      .update(snakeUpdates)
-      .eq('id', id)
-      .select()
-      .single();
+    const response = await fetch(`/api/bookings/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    });
 
-    if (error) throw error;
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.error || 'Failed to update booking');
+    }
+
+    const data = await response.json();
     return toCamelCase(data);
   },
 
@@ -276,6 +283,33 @@ export const supabaseApi = {
     return toCamelCase(data);
   },
 
+  createInstantBooking: async (data: any): Promise<Booking> => {
+    const response = await fetch('/api/bookings/instant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || 'Failed to create instant booking');
+    }
+    const booking = await response.json();
+    return toCamelCase(booking);
+  },
+
+  cancelBooking: async (bookingId: string, reason?: string): Promise<any> => {
+    const response = await fetch(`/api/bookings/${bookingId}/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cancellationReason: reason }),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || 'Failed to cancel booking');
+    }
+    return response.json();
+  },
+
   deleteServiceableArea: async (id: string): Promise<void> => {
     const response = await fetch(`/api/admin/serviceable-areas/${id}`, {
       method: 'DELETE',
@@ -292,6 +326,8 @@ export const supabaseApi = {
     areaName?: string;
     availableProviders?: any[];
     message?: string;
+    isImmediate?: boolean;
+    immediateCarePriceMultiplier?: number;
   }> {
     const response = await fetch('/api/check-service-availability', {
       method: 'POST',
@@ -540,6 +576,28 @@ export const supabaseApi = {
     return response.json();
   },
 
+  getNurseSchedule: async (nurseId: string): Promise<any[]> => {
+    const response = await fetch(`/api/nurse/${nurseId}/schedule`);
+    if (!response.ok) throw new Error('Failed to fetch schedule');
+    return response.json();
+  },
+
+  updateNurseSchedule: async (nurseId: string, shifts: any[]): Promise<any> => {
+    const response = await fetch(`/api/nurse/${nurseId}/schedule`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ shifts }),
+    });
+    if (!response.ok) throw new Error('Failed to update schedule');
+    return response.json();
+  },
+
+  getNurseAvailability: async (nurseId: string): Promise<any[]> => {
+    const response = await fetch(`/api/nurse/${nurseId}/availability`);
+    if (!response.ok) throw new Error('Failed to fetch availability');
+    return response.json();
+  },
+
   updateAvailabilitySlots: async (nurseId: string, slots: any[]): Promise<any> => {
     const response = await fetch(`/api/nurse/${nurseId}/availability`, {
       method: 'PUT',
@@ -547,6 +605,71 @@ export const supabaseApi = {
       body: JSON.stringify({ slots }),
     });
     if (!response.ok) throw new Error('Failed to update availability schedule');
+    return response.json();
+  },
+
+  getDoctorProfile: async (profileId: string): Promise<any | null> => {
+    const { data, error } = await supabase
+      .from('doctors')
+      .select('*')
+      .eq('profile_id', profileId)
+      .single();
+
+    if (error) {
+      if (error.code === 'PGRST116') return null;
+      throw error;
+    }
+    return toCamelCase(data);
+  },
+
+  updateDoctorAvailability: async (doctorId: string, available: boolean): Promise<any> => {
+    const { data, error } = await supabase
+      .from('doctors')
+      .update({ available })
+      .eq('id', doctorId)
+      .select()
+      .single();
+
+    if (error) throw error;
+    return toCamelCase(data);
+  },
+
+  removeInventory: async (serialNumber: string, reason: string, notes?: string): Promise<any> => {
+    const response = await fetch('/api/consumable-tracking/remove', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ serialNumber, reason, notes }),
+    });
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.error || 'Failed to remove inventory');
+    }
+    return response.json();
+  },
+
+  assignInventory: async (serialNumber: string, nurseId: string, isAdminOverride = false): Promise<any> => {
+    const response = await fetch('/api/consumable-tracking/assign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ serialNumber, nurseId, isAdminOverride }),
+    });
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.error || 'Failed to assign inventory');
+    }
+    return response.json();
+  },
+
+  createServiceInterest: async (data: { userId: string; addressId?: string }): Promise<any> => {
+    const response = await fetch('/api/service-interests', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.error || 'Failed to record interest');
+    }
     return response.json();
   },
 };

@@ -28,18 +28,28 @@ const statusColors = {
   pending: 'bg-amber-100 text-amber-700',
   confirmed: 'bg-blue-100 text-blue-700',
   'in-progress': 'bg-purple-100 text-purple-700',
+  'in_progress': 'bg-purple-100 text-purple-700',
+  'en-route': 'bg-indigo-100 text-indigo-700',
+  'arrived': 'bg-orange-100 text-orange-700',
   completed: 'bg-green-100 text-green-700',
   'awaiting_payment': 'bg-pink-100 text-pink-700',
   cancelled: 'bg-gray-100 text-gray-600',
+  accepted: 'bg-blue-100 text-blue-700', // Treated same as confirmed
+  'rescheduling_required': 'bg-red-100 text-red-700',
 };
 
 const statusLabels = {
   pending: 'Pending',
   confirmed: 'Confirmed',
   'in-progress': 'In Progress',
+  'in_progress': 'In Progress',
+  'en-route': 'Nurse En Route',
+  'arrived': 'Nurse Arrived',
   completed: 'Completed',
   'awaiting_payment': 'Awaiting Payment',
   cancelled: 'Cancelled',
+  accepted: 'Nurse Accepted',
+  'rescheduling_required': 'Rescheduling Required',
 };
 
 export default function MyBookings() {
@@ -55,7 +65,7 @@ export default function MyBookings() {
   });
 
   const upcomingBookings = bookings.filter(b =>
-    b.status === 'pending' || b.status === 'confirmed' || b.status === 'in-progress' || b.status === 'awaiting_payment'
+    b.status === 'pending' || b.status === 'confirmed' || b.status === 'in_progress' || b.status === 'awaiting_payment' || b.status === 'accepted' || b.status === 'en-route' || b.status === 'arrived' || b.status === 'rescheduling_required'
   );
   const pastBookings = bookings.filter(b =>
     b.status === 'completed' || b.status === 'cancelled'
@@ -152,6 +162,23 @@ function BookingCard({ booking, isPast = false, onPay }: { booking: Partial<Book
             {statusLabels[booking.status as keyof typeof statusLabels]}
           </Badge>
         </div>
+
+        {booking.status === 'rescheduling_required' && (
+          <div className="mb-4 p-3 bg-red-50 border border-red-100 rounded-xl flex items-start gap-3">
+            <RotateCcw className="w-5 h-5 text-red-600 mt-0.5" />
+            <div>
+              <p className="text-sm font-semibold text-red-900">No Nurse Available</p>
+              <p className="text-xs text-red-700 mt-1">
+                We couldn't find an alternative nurse for this time slot. Please reschedule to another time.
+              </p>
+              <Link href={`/book/${booking.serviceId}`}>
+                <Button variant="outline" size="sm" className="mt-3 text-red-700 border-red-200 hover:bg-red-100 h-8">
+                  Reschedule Task
+                </Button>
+              </Link>
+            </div>
+          </div>
+        )}
 
         <div className="space-y-3 mb-4">
           <div className="flex items-center gap-3 text-sm">

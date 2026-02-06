@@ -57,6 +57,7 @@ export interface Address {
   landmark?: string;
   latitude?: string;
   longitude?: string;
+  isServiceable?: boolean;
 }
 
 export const services: Service[] = [

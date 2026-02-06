@@ -66,6 +66,7 @@ import ConsumablesManagement from '@/components/admin/ConsumablesManagement';
 import ProviderAssignmentDialog from '@/components/admin/ProviderAssignmentDialog';
 import OperationsDashboard from '@/components/admin/OperationsDashboard';
 import LiveOperations from '@/components/admin/LiveOperations';
+import ScheduleEditor from '@/components/nurse/ScheduleEditor';
 
 const PolygonMapEditor = lazy(() => import('@/components/PolygonMapEditor'));
 
@@ -167,6 +168,8 @@ export default function AdminDashboard() {
   const [createNurseDialogOpen, setCreateNurseDialogOpen] = useState(false);
   const [nurseToAssign, setNurseToAssign] = useState<any | null>(null);
   const [assignmentDialogOpen, setAssignmentDialogOpen] = useState(false);
+  const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false);
+  const [selectedNurseId, setSelectedNurseId] = useState<string | null>(null);
 
   const [view, setView] = useState('overview');
   const updateApplicationMutation = useMutation({
@@ -592,16 +595,29 @@ export default function AdminDashboard() {
                               </Badge>
                             </TableCell>
                             <TableCell>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setNurseToAssign(nurse);
-                                  setAssignmentDialogOpen(true);
-                                }}
-                              >
-                                Assign
-                              </Button>
+                              <div className="flex gap-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    setNurseToAssign(nurse);
+                                    setAssignmentDialogOpen(true);
+                                  }}
+                                >
+                                  Assign
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setSelectedNurseId(nurse.id);
+                                    setScheduleEditorOpen(true);
+                                  }}
+                                  title="Edit Schedule"
+                                >
+                                  <Clock className="w-4 h-4" />
+                                </Button>
+                              </div>
                             </TableCell>
                           </TableRow>
                         ))}
@@ -1126,6 +1142,13 @@ export default function AdminDashboard() {
           providerId={nurseToAssign.id}
           providerType="nurse"
           providerName={nurseToAssign.name || nurseToAssign.fullName || 'Nurse'}
+        />
+      )}
+      {selectedNurseId && (
+        <ScheduleEditor
+          nurseId={selectedNurseId}
+          open={scheduleEditorOpen}
+          onOpenChange={setScheduleEditorOpen}
         />
       )}
     </div>

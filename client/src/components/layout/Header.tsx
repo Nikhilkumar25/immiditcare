@@ -56,6 +56,15 @@ export function Header() {
                 For Nurses
               </Button>
             </Link>
+            <Link href="/doctor">
+              <Button
+                variant={isActive('/doctor') ? 'secondary' : 'ghost'}
+                size="sm"
+                data-testid="nav-doctor"
+              >
+                For Doctors
+              </Button>
+            </Link>
             <Link href="/admin">
               <Button
                 variant={isActive('/admin') ? 'secondary' : 'ghost'}
@@ -112,6 +121,9 @@ export function Header() {
               </Link>
               <Link href="/nurse" onClick={() => setMobileMenuOpen(false)}>
                 <Button variant="ghost" className="w-full justify-start">For Nurses</Button>
+              </Link>
+              <Link href="/doctor" onClick={() => setMobileMenuOpen(false)}>
+                <Button variant="ghost" className="w-full justify-start">For Doctors</Button>
               </Link>
               <Link href="/admin" onClick={() => setMobileMenuOpen(false)}>
                 <Button variant="ghost" className="w-full justify-start">Admin</Button>

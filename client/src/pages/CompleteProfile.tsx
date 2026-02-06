@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { Zap, ArrowRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,8 +13,14 @@ import { supabase } from '@/lib/supabase';
 const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 export default function CompleteProfile() {
-  const { user, refreshProfile } = useAuth();
+  const { user, profile, loading: authLoading, refreshProfile } = useAuth();
   const [, navigate] = useLocation();
+
+  useEffect(() => {
+    if (!authLoading && profile?.fullName) {
+      navigate('/');
+    }
+  }, [profile, authLoading, navigate]);
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [gender, setGender] = useState('');
@@ -24,7 +30,7 @@ export default function CompleteProfile() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!name.trim()) {
       setError('Name is required');
       return;
@@ -51,7 +57,7 @@ export default function CompleteProfile() {
         const data = await response.json();
         throw new Error(data.error || 'Failed to save profile');
       }
-      
+
       if (refreshProfile) {
         await refreshProfile();
       }

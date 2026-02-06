@@ -11,7 +11,7 @@ import { useAuth } from '@/lib/auth-context';
 type Step = 'phone' | 'otp';
 
 export default function Login() {
-  const { user, profile } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const [, navigate] = useLocation();
   const [step, setStep] = useState<Step>('phone');
   const [phone, setPhone] = useState('');
@@ -25,14 +25,14 @@ export default function Login() {
   };
 
   useEffect(() => {
-    if (user) {
+    if (user && !authLoading) {
       if (profile?.fullName) {
         navigate(getRedirectUrl());
       } else {
         navigate('/complete-profile');
       }
     }
-  }, [user, profile]);
+  }, [user, profile, loading, navigate]);
 
   const formatPhone = (value: string) => {
     const digits = value.replace(/\D/g, '');

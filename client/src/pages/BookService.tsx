@@ -52,6 +52,9 @@ export default function BookService() {
   const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
   const [matchedProviders, setMatchedProviders] = useState<any[]>([]);
 
+  // Must call useAuth before any conditional returns
+  const { user } = useAuth();
+
   // Fetch service from API
   const { data: service, isLoading: serviceLoading } = useQuery({
     queryKey: ['service', serviceId],
@@ -72,6 +75,72 @@ export default function BookService() {
       setTimeSlots(generateTimeSlots(state.selectedDate));
     }
   }, [state.selectedDate]);
+
+  // Must define all hooks before any conditional returns
+  const createBookingMutation = useMutation({
+    mutationFn: async () => {
+      console.log('🚀 Booking mutation started');
+      console.log('User:', user?.id);
+      console.log('Service:', service?.name);
+      console.log('Date:', state.selectedDate);
+      console.log('Slot:', state.selectedSlot);
+      console.log('Address:', state.address);
+      console.log('Matched Providers:', matchedProviders);
+
+      if (!user?.id || !service || !state.selectedDate || !state.selectedSlot || !state.address) {
+        console.error('❌ Missing required booking data:', {
+          hasUser: !!user?.id,
+          hasService: !!service,
+          hasDate: !!state.selectedDate,
+          hasSlot: !!state.selectedSlot,
+          hasAddress: !!state.address
+        });
+        throw new Error('Missing required booking data');
+      }
+
+      const assignedNurse = matchedProviders[0];
+      if (!assignedNurse) {
+        console.error('❌ No nurse in matchedProviders');
+        throw new Error("No nurse assigned for this booking");
+      }
+
+      console.log('✅ All validations passed, creating booking...');
+      console.log('Assigned Nurse:', assignedNurse.name, assignedNurse.id);
+
+      return supabaseApi.createBooking({
+        userId: user.id,
+        nurseId: assignedNurse.id,
+        addressId: state.address.id || null,
+        serviceType: service.category,
+        serviceName: service.name,
+        scheduledDate: state.selectedDate,
+        scheduledTime: state.selectedSlot.time,
+        duration: service.duration,
+        basePrice: service.basePrice,
+        addons: state.addOns.map(a => a.name),
+        totalPrice: getTotalPrice(),
+        prescriptionUrl: state.prescriptionFile ? 'uploaded' : null,
+        prescriptionStatus: state.prescriptionFile ? 'pending' : (state.needsConsultation ? 'none' : 'none'),
+        needsConsultation: state.needsConsultation,
+        consultationType: state.consultationType,
+        consultationPrice: state.consultationPrice,
+        patientNotes: notes,
+        status: state.needsConsultation && state.consultationType === 'pre-service' ? 'pending' : 'confirmed',
+      });
+    },
+    onSuccess: () => {
+      console.log('✅ Booking created successfully!');
+      navigate('/booking-confirmed');
+    },
+    onError: (error) => {
+      console.error('❌ Booking creation failed:', error);
+      toast({
+        title: 'Booking Failed',
+        description: error.message || 'Failed to create booking. Please try again.',
+        variant: 'destructive',
+      });
+    },
+  });
 
   if (serviceLoading) {
     return (
@@ -164,54 +233,13 @@ export default function BookService() {
     }
   };
 
-  const { user } = useAuth();
-
-  const createBookingMutation = useMutation({
-    mutationFn: async () => {
-      if (!user?.id || !service || !state.selectedDate || !state.selectedSlot || !state.address) {
-        throw new Error('Missing required booking data');
-      }
-
-      // const nurses = await supabaseApi.getNurses(true);
-      // const assignedNurse = nurses[0];
-      const assignedNurse = matchedProviders[0];
-
-      if (!assignedNurse) throw new Error("No nurse assigned for this booking");
-
-      return supabaseApi.createBooking({
-        userId: user.id,
-        nurseId: assignedNurse.id,
-        addressId: state.address.id || null,
-        serviceType: service.category,
-        serviceName: service.name,
-        scheduledDate: state.selectedDate,
-        scheduledTime: state.selectedSlot.time,
-        duration: service.duration,
-        basePrice: service.basePrice,
-        addons: state.addOns.map(a => a.name),
-        totalPrice: getTotalPrice(),
-        prescriptionUrl: state.prescriptionFile ? 'uploaded' : null,
-        prescriptionStatus: state.prescriptionFile ? 'pending' : (state.needsConsultation ? 'none' : 'none'),
-        needsConsultation: state.needsConsultation,
-        consultationType: state.consultationType,
-        consultationPrice: state.consultationPrice,
-        patientNotes: notes,
-        status: state.needsConsultation && state.consultationType === 'pre-service' ? 'pending' : 'confirmed',
-      });
-    },
-    onSuccess: () => {
-      navigate('/booking-confirmed');
-    },
-    onError: (error) => {
-      toast({
-        title: 'Booking Failed',
-        description: error.message || 'Failed to create booking. Please try again.',
-        variant: 'destructive',
-      });
-    },
-  });
-
   const handleConfirmBooking = () => {
+    console.log('🔘 Confirm Booking button clicked');
+    console.log('Mutation state:', {
+      isPending: createBookingMutation.isPending,
+      isError: createBookingMutation.isError,
+      isSuccess: createBookingMutation.isSuccess
+    });
     createBookingMutation.mutate();
   };
 

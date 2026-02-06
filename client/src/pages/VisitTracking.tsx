@@ -145,6 +145,19 @@ export default function VisitTracking() {
                     </CardHeader>
                 </Card>
 
+                {/* OTP Display - Only show when waiting for nurse arrival */}
+                {(booking.status === 'confirmed' || booking.status === 'en-route' || booking.status === 'arrived' || booking.status === 'accepted') && booking.arrivalOtp && (
+                    <Card className="bg-primary/5 border-primary/20">
+                        <CardContent className="p-6 text-center">
+                            <h3 className="text-lg font-medium text-gray-900 mb-2">Arrival Verification Code</h3>
+                            <p className="text-sm text-gray-500 mb-4">Share this code with the nurse upon arrival</p>
+                            <div className="text-4xl font-mono font-bold text-primary tracking-[0.5em] bg-white py-4 rounded-xl border-dashed border-2 border-primary/30">
+                                {booking.arrivalOtp}
+                            </div>
+                        </CardContent>
+                    </Card>
+                )}
+
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     {/* Left Column: Provider & Vitals */}
                     <div className="md:col-span-2 space-y-6">
@@ -242,15 +255,22 @@ export default function VisitTracking() {
                             <CardContent className="p-5">
                                 <h3 className="text-sm font-semibold uppercase tracking-wider text-gray-500 mb-4">Assigned Nurse</h3>
                                 <div className="flex items-center gap-4 mb-4">
-                                    <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">
-                                        N
+                                    <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center overflow-hidden">
+                                        {(booking as any).nurse?.photo_url ? (
+                                            <img src={(booking as any).nurse.photo_url} alt="Nurse" className="w-full h-full object-cover" />
+                                        ) : (
+                                            <span className="text-primary font-bold">N</span>
+                                        )}
                                     </div>
                                     <div className="flex-1">
                                         <p className="font-bold">{(booking as any).nurse?.name || 'Nurse ID: ' + booking.nurseId?.slice(0, 8)}</p>
-                                        <p className="text-xs text-muted-foreground">Certified Professional</p>
+                                        <div className="flex items-center gap-1 text-sm text-gray-500">
+                                            <span>⭐ {(booking as any).nurse?.rating || 'New'}</span>
+                                            <span>• {(booking as any).nurse?.experience || 'Certified'}</span>
+                                        </div>
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-2 gap-2">
+                                <div className="grid grid-cols-2 gap-2 mb-4">
                                     <Button variant="outline" size="sm" className="w-full">
                                         <Phone className="w-3 h-3 mr-2" /> Call
                                     </Button>
@@ -258,6 +278,27 @@ export default function VisitTracking() {
                                         <MessageSquare className="w-3 h-3 mr-2" /> Chat
                                     </Button>
                                 </div>
+
+                                {/* Cancel Button - Only before arrival */}
+                                {(booking.status === 'confirmed' || booking.status === 'en-route') && (
+                                    <Button
+                                        variant="destructive"
+                                        size="sm"
+                                        className="w-full bg-red-100 text-red-600 hover:bg-red-200 border-0"
+                                        onClick={async () => {
+                                            if (confirm('Are you sure you want to cancel this booking?')) {
+                                                try {
+                                                    await supabaseApi.cancelBooking(booking.id!, 'User requested cancellation');
+                                                    window.location.href = '/bookings';
+                                                } catch (e) {
+                                                    alert('Failed to cancel');
+                                                }
+                                            }
+                                        }}
+                                    >
+                                        Cancel Booking
+                                    </Button>
+                                )}
                             </CardContent>
                         </Card>
 
@@ -290,7 +331,7 @@ export default function VisitTracking() {
                     </div>
                 </div>
             </div>
-        </div>
+        </div >
     );
 }
 

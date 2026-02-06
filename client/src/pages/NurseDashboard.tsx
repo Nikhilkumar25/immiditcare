@@ -30,6 +30,7 @@ import {
   Zap,
   LayoutDashboard
 } from 'lucide-react';
+import ScheduleEditor from '@/components/nurse/ScheduleEditor';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -44,6 +45,10 @@ import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { supabaseApi } from '@/lib/supabase-api';
+import { SOSOverlay } from '@/components/nurse/SOSOverlay';
+import { BookingsList } from '@/components/nurse/BookingsList';
+import { AssignmentCard } from '@/components/nurse/AssignmentCard';
+import { InventoryRemovalDialog, InventoryAssignmentDialog } from '@/components/nurse/InventoryActionDialogs';
 
 interface Assignment {
   id: string;
@@ -120,6 +125,9 @@ export default function NurseDashboard() {
 
   const [activeTab, setActiveTab] = useState('pending');
   const [selectedAssignment, setSelectedAssignment] = useState<Assignment | null>(null);
+  const [showRemovalDialog, setShowRemovalDialog] = useState(false);
+  const [showAssignmentDialog, setShowAssignmentDialog] = useState(false);
+  const [selectedSerial, setSelectedSerial] = useState<string | undefined>(undefined);
   const [vitals, setVitals] = useState<VitalsFormData>(initialVitals);
   const [careNote, setCareNote] = useState('');
   const [isOnline, setIsOnline] = useState(true);
@@ -130,6 +138,7 @@ export default function NurseDashboard() {
   const [showPaymentBarrier, setShowPaymentBarrier] = useState(false);
   const [activeSection, setActiveSection] = useState<'jobs' | 'live' | 'inventory' | 'profile'>('jobs');
   const [isLiveLoading, setIsLiveLoading] = useState(false);
+  const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false);
 
   // Fetch nurse profile
   const { data: nurseProfile, isLoading: nurseLoading } = useQuery<NurseProfile>({
@@ -151,6 +160,13 @@ export default function NurseDashboard() {
       setIsOnline(nurseProfile.available);
     }
   }, [nurseProfile]);
+
+  // Fetch Nurse Schedule
+  const { data: nurseSchedule = [], isLoading: scheduleLoading } = useQuery({
+    queryKey: ['nurse-schedule', nurseProfile?.id],
+    queryFn: () => supabaseApi.getNurseSchedule(nurseProfile!.id),
+    enabled: !!nurseProfile?.id,
+  });
 
   // Fetch assignments
   const { data: assignments = [], isLoading: assignmentsLoading } = useQuery<Assignment[]>({
@@ -218,7 +234,7 @@ export default function NurseDashboard() {
   // Update assignment mutation
   const updateAssignment = useMutation({
     mutationFn: async ({ id, status, ...rest }: { id: string; status: string;[key: string]: any }) => {
-      const res = await fetch(`/api/nurse/assignment/${id}`, {
+      const res = await fetch(`/api/bookings/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status, ...rest }),
@@ -258,12 +274,12 @@ export default function NurseDashboard() {
   });
 
   const pendingAssignments = assignments.filter(a => a.status === 'pending');
-  const activeAssignments = assignments.filter(a => ['accepted', 'checked_in'].includes(a.status));
+  const activeAssignments = assignments.filter(a => ['accepted', 'in_progress', 'en-route', 'en_route', 'arrived', 'confirmed'].includes(a.status));
   const completedAssignments = assignments.filter(a => a.status === 'completed');
 
   const handleAccept = async (assignment: Assignment) => {
     try {
-      await updateAssignment.mutateAsync({ id: assignment.id, status: 'accepted' });
+      await updateAssignment.mutateAsync({ id: assignment.booking_id, status: 'accepted' });
       toast({ title: 'Job accepted!' });
     } catch (error) {
       toast({ title: 'Failed to accept job', variant: 'destructive' });
@@ -273,7 +289,7 @@ export default function NurseDashboard() {
   const handleReject = async (assignment: Assignment) => {
     try {
       await updateAssignment.mutateAsync({
-        id: assignment.id,
+        id: assignment.booking_id,
         status: 'rejected',
         rejectionReason: 'Declined by nurse'
       });
@@ -301,16 +317,27 @@ export default function NurseDashboard() {
       }
 
       await updateAssignment.mutateAsync({
-        id: selectedAssignment.id,
-        status: 'checked_in',
+        id: selectedAssignment.booking_id,
+        status: 'in_progress',
         checkinLatitude: lat,
-        checkinLongitude: lng,
+        checkinLongitude: lng
       });
 
-      setCurrentStep('otp_arrival');
-      toast({ title: 'At location! Please verify arrival OTP.' });
+      toast({ title: 'Checked in successfully!' });
     } catch (error) {
-      toast({ title: 'Failed to check in', variant: 'destructive' });
+      toast({ title: 'Check-in failed', variant: 'destructive' });
+    }
+  };
+
+  const handleEnRoute = async (assignment: Assignment) => {
+    try {
+      await updateAssignment.mutateAsync({
+        id: assignment.booking_id,
+        status: 'en_route'
+      });
+      toast({ title: 'Navigation started', description: 'You are now marked as on the way.' });
+    } catch (error) {
+      toast({ title: 'Failed to start navigation', variant: 'destructive' });
     }
   };
 
@@ -478,7 +505,7 @@ export default function NurseDashboard() {
 
     try {
       await updateAssignment.mutateAsync({
-        id: selectedAssignment.id,
+        id: selectedAssignment.booking_id,
         status: 'completed',
       });
 
@@ -623,9 +650,9 @@ export default function NurseDashboard() {
                 {currentStep === 'complete' && 'Complete Visit'}
               </h1>
               <Badge className={cn(
-                selectedAssignment.status === 'checked_in' || showPaymentBarrier ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
+                selectedAssignment.status === 'in_progress' || showPaymentBarrier ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
               )}>
-                {showPaymentBarrier ? 'Awaiting Payment' : selectedAssignment.status === 'checked_in' ? 'In Progress' : 'Accepted'}
+                {showPaymentBarrier ? 'Awaiting Payment' : selectedAssignment.status === 'in_progress' ? 'In Progress' : 'Accepted'}
               </Badge>
               <Button variant="outline" size="sm" onClick={handleConsultationRequest} className="ml-2 hover:bg-blue-50">
                 <Stethoscope className="w-4 h-4 mr-1 text-primary" /> Consult
@@ -1152,7 +1179,7 @@ export default function NurseDashboard() {
                 Check In at Location
               </Button>
             )}
-            {currentStep === 'details' && selectedAssignment.status === 'checked_in' && (
+            {currentStep === 'details' && selectedAssignment.status === 'in_progress' && (
               <Button className="w-full h-12" onClick={() => setCurrentStep('vitals')} data-testid="button-record-vitals">
                 <Activity className="w-5 h-5 mr-2" />
                 Record Vitals
@@ -1251,8 +1278,56 @@ export default function NurseDashboard() {
   }
 
   // Main dashboard
+  const handleSOSAccept = async (bookingId: string) => {
+    try {
+      console.log('🚨 handleSOSAccept triggered');
+      console.log('   bookingId passed:', bookingId);
+
+      const assignment = assignments.find(a => a.booking.id === bookingId);
+      console.log('   Associated assignment found:', assignment ? 'Yes' : 'No');
+      if (assignment) {
+        console.log('   Assignment details:', JSON.stringify({
+          id: assignment.id,
+          booking_id: assignment.booking_id,
+          status: assignment.status
+        }, null, 2));
+      }
+
+      await supabaseApi.updateBookingStatus(bookingId, 'in_progress');
+
+      toast({
+        title: "Navigation Started",
+        description: "You are marked as on the way to the patient.",
+      });
+
+      queryClient.invalidateQueries({ queryKey: ['nurse-assignments'] });
+
+      if (assignment) setSelectedAssignment(assignment);
+    } catch (error: any) {
+      console.error('❌ handleSOSAccept error:', error);
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update status",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const instantCareRequest = activeAssignments.find(
+    a => a.status === 'accepted' && (a.booking.service_type === 'instant_care' || a.booking.service_type === 'emergency')
+  );
+
   return (
-    <div className="min-h-screen bg-gray-50 pb-24">
+    <div className="min-h-screen bg-gray-50 pb-20">
+      {/* SOS Overlay for incoming immediate requests */}
+      {instantCareRequest && (
+        <SOSOverlay
+          assignment={instantCareRequest}
+          onAccept={handleSOSAccept}
+          onCall={(phone) => window.location.href = `tel:${phone}`}
+        />
+      )}
+
       <header className="bg-white border-b px-4 py-6 mb-2">
         <div className="max-w-3xl mx-auto flex items-center justify-between">
           <div>
@@ -1268,7 +1343,7 @@ export default function NurseDashboard() {
               {activeSection === 'inventory' && `Tracking ${inventory.length} items in hand`}
               {activeSection === 'profile' && 'Manage your schedule and services'}
             </p>
-          </div>
+          </div >
           {activeSection === 'jobs' && (
             <Badge
               className={cn(
@@ -1285,8 +1360,8 @@ export default function NurseDashboard() {
               {isOnline ? 'Online' : 'Offline'}
             </Badge>
           )}
-        </div>
-      </header>
+        </div >
+      </header >
 
       <main className="max-w-3xl mx-auto px-4 py-4">
         {activeSection === 'jobs' && (
@@ -1373,23 +1448,19 @@ export default function NurseDashboard() {
                 )}
                 {assignmentsLoading ? (
                   <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
-                ) : pendingAssignments.length === 0 ? (
-                  <div className="py-20 text-center">
-                    <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                      <Search className="w-8 h-8 text-gray-400" />
-                    </div>
-                    <h3 className="text-gray-900 font-medium">No new requests</h3>
-                    <p className="text-sm text-gray-500">We'll notify you when someone needs care nearby.</p>
-                  </div>
                 ) : (
-                  pendingAssignments.map(assignment => (
-                    <AssignmentCard
-                      key={assignment.id}
-                      assignment={assignment}
-                      onAccept={() => handleAccept(assignment)}
-                      onReject={() => handleReject(assignment)}
-                    />
-                  ))
+                  <BookingsList
+                    assignments={pendingAssignments}
+                    onAccept={handleAccept}
+                    onReject={handleReject}
+                    onCheckin={handleCheckin}
+                    onEnRoute={handleEnRoute}
+                    onComplete={() => { }}
+                    onView={setSelectedAssignment}
+                    isLoading={updateAssignment.isPending}
+                    emptyMessage="No new requests"
+                    emptyIcon="🔔"
+                  />
                 )}
               </TabsContent>
 
@@ -1407,26 +1478,31 @@ export default function NurseDashboard() {
                     <AssignmentCard
                       key={assignment.id}
                       assignment={assignment}
-                      onStart={() => setSelectedAssignment(assignment)}
-                      isActive
+                      onAccept={() => handleAccept(assignment)}
+                      onReject={() => handleReject(assignment)}
+                      onCheckin={handleCheckin}
+                      onEnRoute={() => handleEnRoute(assignment)}
+                      onComplete={() => { }}
+                      onView={() => setSelectedAssignment(assignment)}
+                      isLoading={updateAssignment.isPending}
                     />
                   ))
                 )}
               </TabsContent>
 
               <TabsContent value="completed" className="space-y-4">
-                {completedAssignments.length === 0 ? (
-                  <div className="py-20 text-center">
-                    <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                      <Check className="w-8 h-8 text-gray-400" />
-                    </div>
-                    <p className="text-gray-500">Your completed visits will appear here.</p>
-                  </div>
-                ) : (
-                  completedAssignments.map(assignment => (
-                    <AssignmentCard key={assignment.id} assignment={assignment} isCompleted />
-                  ))
-                )}
+                <BookingsList
+                  assignments={completedAssignments}
+                  onAccept={() => { }}
+                  onReject={() => { }}
+                  onCheckin={() => { }}
+                  onEnRoute={() => { }}
+                  onComplete={() => { }}
+                  onView={setSelectedAssignment}
+                  isLoading={false}
+                  emptyMessage="No completed visits yet"
+                  emptyIcon="✅"
+                />
               </TabsContent>
             </Tabs>
           </div>
@@ -1528,7 +1604,17 @@ export default function NurseDashboard() {
             </div>
 
             <div className="space-y-3">
-              <h4 className="text-sm font-bold uppercase text-gray-500">Items in your possession</h4>
+              <div className="flex items-center justify-between mb-3">
+                <h4 className="text-sm font-bold uppercase text-gray-500">Items in your possession</h4>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 border-emerald-200 text-emerald-700 bg-emerald-50"
+                  onClick={() => setShowAssignmentDialog(true)}
+                >
+                  <Plus className="w-4 h-4 mr-1" /> Claim New Item
+                </Button>
+              </div>
               {inventory.map((item: any) => (
                 <Card key={item.id} className="p-4 flex items-center gap-4">
                   <div className="w-12 h-12 bg-primary/5 rounded-xl flex items-center justify-center">
@@ -1537,11 +1623,22 @@ export default function NurseDashboard() {
                   <div className="flex-1">
                     <div className="flex items-center justify-between">
                       <p className="font-bold">{item.consumable.name}</p>
-                      <p className="text-xs font-mono bg-gray-100 px-2 py-1 rounded">S/N: {item.serialNumber}</p>
+                      <button
+                        className="text-xs text-red-500 hover:text-red-700 flex items-center gap-1 bg-red-50 px-2 py-1 rounded"
+                        onClick={() => {
+                          setSelectedSerial(item.serialNumber);
+                          setShowRemovalDialog(true);
+                        }}
+                      >
+                        <AlertCircle className="w-3 h-3" />
+                        Report Issue
+                      </button>
                     </div>
-                    <div className="flex items-center gap-3 mt-1">
-                      <span className="text-xs text-muted-foreground">Batch: {item.batchNumber}</span>
-                      <span className="text-xs text-muted-foreground">Expires: {format(new Date(item.expiryDate), 'MMM yyyy')}</span>
+                    <div className="flex items-center justify-between mt-1">
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs text-muted-foreground">S/N: {item.serialNumber}</span>
+                        <span className="text-xs text-muted-foreground">Expires: {format(new Date(item.expiryDate), 'MMM yyyy')}</span>
+                      </div>
                     </div>
                   </div>
                 </Card>
@@ -1607,17 +1704,37 @@ export default function NurseDashboard() {
                 <h4 className="font-bold flex items-center gap-2">
                   <Clock className="w-5 h-5 text-primary" /> Weekly Schedule
                 </h4>
-                <Button variant="outline" size="sm">Modify</Button>
+                <Button variant="outline" size="sm" onClick={() => setScheduleEditorOpen(true)}>Modify</Button>
               </div>
               <div className="space-y-3">
-                {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map(day => (
-                  <div key={day} className="flex items-center justify-between text-sm py-2 border-b last:border-0">
-                    <span className="text-gray-600">{day}</span>
-                    <span className="font-medium">09:00 AM - 06:00 PM</span>
+                {scheduleLoading ? (
+                  <div className="flex justify-center py-4">
+                    <Loader2 className="w-5 h-5 animate-spin text-primary" />
                   </div>
-                ))}
+                ) : (nurseSchedule || []).length > 0 ? (
+                  (nurseSchedule as any[])
+                    .sort((a: any, b: any) => a.day_of_week - b.day_of_week)
+                    .map((shift: any) => (
+                      <div key={shift.id} className="flex items-center justify-between text-sm py-2 border-b last:border-0">
+                        <span className="text-gray-600">
+                          {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][shift.day_of_week]}
+                        </span>
+                        <span className="font-medium">{shift.start_time} - {shift.end_time}</span>
+                      </div>
+                    ))
+                ) : (
+                  <div className="py-4 text-center">
+                    <p className="text-sm text-gray-500">No recurring schedule set.</p>
+                  </div>
+                )}
               </div>
             </Card>
+
+            <ScheduleEditor
+              nurseId={nurseProfile.id}
+              open={scheduleEditorOpen}
+              onOpenChange={setScheduleEditorOpen}
+            />
 
             <Button variant="destructive" className="w-full h-12" onClick={() => navigate('/logout')}>
               <LogIn className="w-4 h-4 mr-2 rotate-180" /> Logout
@@ -1672,97 +1789,21 @@ export default function NurseDashboard() {
           </button>
         </div>
       </nav>
+
+      <InventoryRemovalDialog
+        isOpen={showRemovalDialog}
+        onClose={() => {
+          setShowRemovalDialog(false);
+          setSelectedSerial(undefined);
+        }}
+        prefilledSerial={selectedSerial}
+      />
+      <InventoryAssignmentDialog
+        isOpen={showAssignmentDialog}
+        onClose={() => setShowAssignmentDialog(false)}
+        nurseId={nurseProfile?.id || ''}
+      />
     </div>
   );
 }
 
-function AssignmentCard({
-  assignment,
-  onAccept,
-  onReject,
-  onStart,
-  isActive = false,
-  isCompleted = false
-}: {
-  assignment: Assignment;
-  onAccept?: () => void;
-  onReject?: () => void;
-  onStart?: () => void;
-  isActive?: boolean;
-  isCompleted?: boolean;
-}) {
-  const booking = assignment.booking;
-
-  return (
-    <Card className="p-5" data-testid={`assignment-${assignment.id}`}>
-      <div className="flex items-start justify-between mb-3">
-        <div>
-          <h3 className="font-semibold text-gray-900">{booking?.service_name || 'Service'}</h3>
-          <p className="text-sm text-gray-500">{booking?.user?.full_name || 'Patient'}</p>
-        </div>
-        <div className="text-right">
-          <p className="font-bold text-primary">₹{booking?.total_price || 0}</p>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-4 text-sm text-gray-600 mb-4">
-        <div className="flex items-center gap-1">
-          <Clock className="w-4 h-4" />
-          <span>
-            {booking?.scheduled_date && format(new Date(booking.scheduled_date), 'MMM d')}, {booking?.scheduled_time}
-          </span>
-        </div>
-      </div>
-
-      <div className="flex items-start gap-2 text-sm text-gray-600 mb-4">
-        <MapPin className="w-4 h-4 shrink-0 mt-0.5" />
-        <span>{booking?.address?.full || booking?.address?.line1 || 'Address not available'}</span>
-      </div>
-
-      {!isCompleted && !isActive && (
-        <div className="flex gap-2">
-          <Button variant="outline" className="flex-1" onClick={onReject} data-testid={`button-reject-${assignment.id}`}>
-            <X className="w-4 h-4 mr-1" />
-            Decline
-          </Button>
-          <Button className="flex-1" onClick={onAccept} data-testid={`button-accept-${assignment.id}`}>
-            <Check className="w-4 h-4 mr-1" />
-            Accept
-          </Button>
-        </div>
-      )}
-
-      {isActive && (
-        <div className="flex gap-2">
-          {booking?.address?.lat && booking?.address?.lng && (
-            <Button
-              variant="outline"
-              className="flex-1"
-              onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${booking.address.lat},${booking.address.lng}`, '_blank')}
-              data-testid={`button-navigate-${assignment.id}`}
-            >
-              <Navigation className="w-4 h-4 mr-1" />
-              Navigate
-            </Button>
-          )}
-          <Button className="flex-1" onClick={onStart} data-testid={`button-start-${assignment.id}`}>
-            Start Service
-            <ChevronRight className="w-4 h-4 ml-1" />
-          </Button>
-        </div>
-      )}
-
-      {isCompleted && (
-        <div className="flex items-center gap-2 pt-3 border-t">
-          <CheckCircle2 className="w-5 h-5 text-green-600" />
-          <span className="text-sm text-green-700 font-medium">Completed</span>
-          {assignment.completed_at && (
-            <span className="text-xs text-gray-400 ml-auto">
-              {format(new Date(assignment.completed_at), 'MMM d, h:mm a')}
-            </span>
-          )}
-        </div>
-      )}
-    </Card>
-  );
-}

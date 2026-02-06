@@ -52,6 +52,7 @@ export const services = pgTable("services", {
   popular: boolean("popular").default(false).notNull(),
   addOns: jsonb("add_ons").default([]),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const addresses = pgTable("addresses", {
@@ -96,6 +97,7 @@ export const nurses = pgTable("nurses", {
   pincode: text("pincode"),
   latitude: text("latitude"),
   longitude: text("longitude"),
+  lastLocationUpdate: timestamp("last_location_update"),
   rejectionReason: text("rejection_reason"),
   approvedAt: timestamp("approved_at"),
   approvedBy: uuid("approved_by").references(() => profiles.id, { onDelete: 'set null' }),
@@ -158,6 +160,11 @@ export const bookings = pgTable("bookings", {
   status: text("status").notNull().default("pending"),
   rating: integer("rating"),
   feedback: text("feedback"),
+  checkinLatitude: text("checkin_latitude"),
+  checkinLongitude: text("checkin_longitude"),
+  checkinAt: timestamp("checkin_at"),
+  rejectionReason: text("rejection_reason"),
+  rejectedAt: timestamp("rejected_at"),
   completedAt: timestamp("completed_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
@@ -265,12 +272,23 @@ export const providerServices = pgTable("provider_services", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const availability = pgTable("availability", {
+export const nurseShifts = pgTable("nurse_shifts", {
   id: uuid("id").primaryKey().defaultRandom(),
   nurseId: uuid("nurse_id").notNull().references(() => nurses.id, { onDelete: 'cascade' }),
-  date: timestamp("date").notNull(),
-  timeSlot: text("time_slot").notNull(),
-  isBooked: boolean("is_booked").default(false),
+  dayOfWeek: integer("day_of_week").notNull(), // 0-6 (Sun-Sat)
+  startTime: text("start_time").notNull(),
+  endTime: text("end_time").notNull(),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const nurseAvailability = pgTable("nurse_availability", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nurseId: uuid("nurse_id").notNull().references(() => nurses.id, { onDelete: 'cascade' }),
+  startTime: timestamp("start_time").notNull(),
+  endTime: timestamp("end_time").notNull(),
+  status: text("status").default("available"),
   bookingId: uuid("booking_id").references(() => bookings.id, { onDelete: 'set null' }),
 });
 
@@ -345,6 +363,18 @@ export const bookingConsumables = pgTable("booking_consumables", {
   addedBy: text("added_by").notNull().default("system"), // system, nurse, doctor, user
 });
 
+export const _serviceInterests = pgTable("service_interests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  addressId: uuid("address_id").references(() => addresses.id, { onDelete: 'set null' }),
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertServiceInterestSchema = createInsertSchema(_serviceInterests).omit({ id: true, createdAt: true });
+export type ServiceInterest = typeof _serviceInterests.$inferSelect;
+export type InsertServiceInterest = z.infer<typeof insertServiceInterestSchema>;
+
 export const insertProfileSchema = createInsertSchema(profiles).omit({ createdAt: true });
 export const insertServiceableAreaSchema = createInsertSchema(serviceableAreas).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertServiceSchema = createInsertSchema(services).omit({ id: true, createdAt: true });
@@ -360,7 +390,8 @@ export const insertConsumableSchema = createInsertSchema(consumables).omit({ id:
 export const insertConsumableTrackingSchema = createInsertSchema(consumableTracking).omit({ id: true, createdAt: true });
 export const insertProviderServiceAreaSchema = createInsertSchema(providerServiceAreas).omit({ id: true, createdAt: true });
 export const insertProviderServiceSchema = createInsertSchema(providerServices).omit({ id: true, createdAt: true });
-export const insertAvailabilitySchema = createInsertSchema(availability).omit({ id: true });
+export const insertNurseShiftSchema = createInsertSchema(nurseShifts).omit({ id: true });
+export const insertNurseAvailabilitySchema = createInsertSchema(nurseAvailability).omit({ id: true, status: true });
 export const insertNurseAssignmentSchema = createInsertSchema(nurseAssignments).omit({ id: true, assignedAt: true });
 export const insertVitalRecordSchema = createInsertSchema(vitalRecords).omit({ id: true, recordedAt: true });
 export const insertCareNoteSchema = createInsertSchema(careNotes).omit({ id: true, createdAt: true });
@@ -413,8 +444,15 @@ export type InsertProviderServiceArea = z.infer<typeof insertProviderServiceArea
 export type ProviderService = typeof providerServices.$inferSelect;
 export type InsertProviderService = z.infer<typeof insertProviderServiceSchema>;
 
-export type Availability = typeof availability.$inferSelect;
-export type InsertAvailability = z.infer<typeof insertAvailabilitySchema>;
+export type NurseShift = typeof nurseShifts.$inferSelect;
+export type InsertNurseShift = z.infer<typeof insertNurseShiftSchema>;
+
+export type NurseAvailability = typeof nurseAvailability.$inferSelect;
+export type InsertNurseAvailability = z.infer<typeof insertNurseAvailabilitySchema>;
+
+// For legacy compatibility where "Availability" might still be used
+export type Availability = NurseAvailability;
+export type InsertAvailability = InsertNurseAvailability;
 
 export type NurseAssignment = typeof nurseAssignments.$inferSelect;
 export type InsertNurseAssignment = z.infer<typeof insertNurseAssignmentSchema>;

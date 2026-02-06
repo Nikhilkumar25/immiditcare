@@ -12,6 +12,15 @@ import {
 import { z } from "zod";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { eq } from "drizzle-orm";
+
+function toSnakeCase(obj: any): any {
+  const result: any = {};
+  for (const key in obj) {
+    const snakeKey = key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
+    result[snakeKey] = obj[key];
+  }
+  return result;
+}
 import { db } from "./db";
 import { serviceManagementRoutes } from "./serviceManagementRoutes";
 import { isPointInPolygon, parseGeoJSON } from "./utils";
@@ -107,9 +116,14 @@ export async function registerRoutes(
   // Addresses - using Supabase Admin
   app.get("/api/addresses/:userId", async (req, res) => {
     try {
-      const { data, error } = await supabaseAdmin
+      const { data: addresses, error } = await supabaseAdmin
         .from('addresses')
-        .select('*')
+        .select(`
+          *,
+          serviceable_areas (
+            active
+          )
+        `)
         .eq('user_id', req.params.userId)
         .order('is_default', { ascending: false });
 
@@ -117,8 +131,23 @@ export async function registerRoutes(
         console.error('Supabase fetch addresses error:', error);
         return res.status(500).json({ error: error.message });
       }
-      res.json(data || []);
+
+      // Dynamically override is_serviceable based on geofence active status
+      const processedAddresses = (addresses || []).map((addr: any) => {
+        const isAreaActive = addr.serviceable_areas?.active ?? false;
+        const hasServiceableArea = !!addr.serviceable_area_id;
+
+        return {
+          ...addr,
+          // If it has an area ID, its serviceability depends strictly on whether that area is active
+          // If it doesn't have an area ID, it's definitely not serviceable
+          is_serviceable: hasServiceableArea ? isAreaActive : false
+        };
+      });
+
+      res.json(processedAddresses);
     } catch (error) {
+      console.error('Failed to fetch addresses:', error);
       res.status(500).json({ error: "Failed to fetch addresses" });
     }
   });
@@ -128,6 +157,22 @@ export async function registerRoutes(
       const { userId, label, full, houseNumber, floorNumber, landmark, city, state, pincode, latitude, longitude, isDefault } = req.body;
       if (!userId || !label || !full) {
         return res.status(400).json({ error: "userId, label, and full are required" });
+      }
+
+      // 1. Check Serviceability
+      let isServiceable = false;
+      let serviceableAreaId = null;
+
+      if (latitude && longitude) {
+        const { data: svcData, error: svcError } = await supabaseAdmin.rpc('check_point_serviceability', {
+          p_lat: parseFloat(latitude),
+          p_lng: parseFloat(longitude),
+        });
+
+        if (!svcError && svcData && svcData.length > 0) {
+          isServiceable = true;
+          serviceableAreaId = svcData[0].area_id;
+        }
       }
 
       const { data, error } = await supabaseAdmin
@@ -145,6 +190,8 @@ export async function registerRoutes(
           lat: latitude ? parseFloat(latitude) : null,
           lng: longitude ? parseFloat(longitude) : null,
           is_default: isDefault || false,
+          is_serviceable: isServiceable,
+          serviceable_area_id: serviceableAreaId,
         })
         .select()
         .single();
@@ -175,6 +222,30 @@ export async function registerRoutes(
       if (latitude !== undefined) updateData.lat = latitude ? parseFloat(latitude) : null;
       if (longitude !== undefined) updateData.lng = longitude ? parseFloat(longitude) : null;
       if (isDefault !== undefined) updateData.is_default = isDefault;
+
+      // 1. If location changed, re-check Serviceability
+      if (latitude !== undefined || longitude !== undefined) {
+        const finalLat = latitude !== undefined ? latitude : null;
+        const finalLng = longitude !== undefined ? longitude : null;
+
+        if (finalLat && finalLng) {
+          const { data: svcData, error: svcError } = await supabaseAdmin.rpc('check_point_serviceability', {
+            p_lat: parseFloat(finalLat),
+            p_lng: parseFloat(finalLng),
+          });
+
+          if (!svcError && svcData && svcData.length > 0) {
+            updateData.is_serviceable = true;
+            updateData.serviceable_area_id = svcData[0].area_id;
+          } else {
+            updateData.is_serviceable = false;
+            updateData.serviceable_area_id = null;
+          }
+        } else {
+          updateData.is_serviceable = false;
+          updateData.serviceable_area_id = null;
+        }
+      }
 
       const { data, error } = await supabaseAdmin
         .from('addresses')
@@ -207,6 +278,35 @@ export async function registerRoutes(
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ error: "Failed to delete address" });
+    }
+  });
+
+  // Service Interests
+  app.post("/api/service-interests", async (req, res) => {
+    try {
+      const { userId, addressId } = req.body;
+      if (!userId) {
+        return res.status(400).json({ error: "userId is required" });
+      }
+
+      const { data, error } = await supabaseAdmin
+        .from('service_interests')
+        .insert({
+          user_id: userId,
+          address_id: addressId || null,
+          status: 'pending'
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Supabase service interest error:', error);
+        return res.status(500).json({ error: error.message });
+      }
+      res.status(201).json(data);
+    } catch (error) {
+      console.error('Service interest error:', error);
+      res.status(500).json({ error: "Failed to record interest" });
     }
   });
 
@@ -335,8 +435,52 @@ export async function registerRoutes(
 
   app.post("/api/bookings", async (req, res) => {
     try {
-      const data = insertBookingSchema.parse(req.body);
-      const booking = await storage.createBooking(data);
+      console.log('📝 POST /api/bookings - Request received');
+      console.log('Request body:', JSON.stringify(req.body, null, 2));
+
+      const body = { ...req.body };
+      if (typeof body.scheduledDate === 'string') {
+        body.scheduledDate = new Date(body.scheduledDate);
+      }
+      const data = insertBookingSchema.parse(body);
+
+      console.log('✅ Schema validation passed');
+
+      // Check if address is actually serviceable (respecting geofence active status)
+      const { data: address, error: addrError } = await supabaseAdmin
+        .from('addresses')
+        .select('*, serviceable_areas(active)')
+        .eq('id', data.addressId)
+        .single();
+
+      if (addrError || !address) {
+        console.error('Error validating address for booking:', addrError);
+        return res.status(400).json({ error: "Invalid address provided" });
+      }
+
+      const isAreaActive = (address as any).serviceable_areas?.active ?? false;
+      const hasServiceableArea = !!address.serviceable_area_id;
+
+      if (!hasServiceableArea || !isAreaActive) {
+        return res.status(400).json({ error: "This location is currently outside our serviceable area." });
+      }
+
+      // Generate OTPs
+      const arrivalOtp = Math.floor(1000 + Math.random() * 9000).toString();
+      const closingOtp = Math.floor(1000 + Math.random() * 9000).toString();
+
+      const bookingData = {
+        ...data,
+        arrivalOtp,
+        closingOtp
+      };
+
+      console.log('🔐 Generated OTPs - Arrival:', arrivalOtp, 'Closing:', closingOtp);
+      console.log('📦 Creating booking with data:', JSON.stringify(bookingData, null, 2));
+
+      const booking = await storage.createBooking(bookingData);
+
+      console.log('✅ Booking created successfully:', booking.id);
 
       // Initialize mandatory activities, checklists, and consumables from service metadata if serviceId is provided
       if (data.serviceId) {
@@ -402,11 +546,56 @@ export async function registerRoutes(
         }
       }
 
+      // Create nurse assignment for this booking
+      console.log('👨‍⚕️ Attempting to create nurse assignment...');
+      console.log('   Booking ID:', booking.id);
+      console.log('   Nurse ID:', booking.nurseId);
+      console.log('   Booking Status:', booking.status);
+
+      if (!booking.nurseId) {
+        console.error('❌ CRITICAL: booking.nurseId is null/undefined!');
+        console.error('   Booking object:', JSON.stringify(booking, null, 2));
+        // We throw here because a booking without an assignment is broken in this system
+        throw new Error('Booking was created but nurse ID is missing');
+      }
+
+      const assignmentData = {
+        booking_id: booking.id,
+        nurse_id: booking.nurseId,
+        status: booking.status === 'confirmed' ? 'pending' : booking.status,
+        assigned_at: new Date().toISOString()
+      };
+
+      console.log('📝 Creating assignment with data:', JSON.stringify(assignmentData, null, 2));
+
+      const { data: assignmentResult, error: assignmentError } = await supabaseAdmin
+        .from('nurse_assignments')
+        .insert(assignmentData)
+        .select()
+        .single();
+
+      if (assignmentError) {
+        console.error('❌ FAILED to create nurse assignment!');
+        console.error('   Error code:', assignmentError.code);
+        console.error('   Error message:', assignmentError.message);
+        console.error('   Error details:', JSON.stringify(assignmentError, null, 2));
+        // We log prominently but don't strictly throw to avoid orphans, 
+        // though the system depends on this.
+        console.error('⚠️  BOOKING CREATED WITHOUT ASSIGNMENT - MANUAL FIX NEEDED');
+      } else {
+        console.log('✅ Nurse assignment created successfully!');
+        console.log('   Assignment ID:', assignmentResult?.id);
+      }
+
+      console.log('📤 Sending response with booking:', booking.id);
       res.status(201).json(booking);
     } catch (error) {
+      console.error('❌ Error creating booking:', error);
       if (error instanceof z.ZodError) {
+        console.error('Schema validation errors:', error.errors);
         return res.status(400).json({ error: error.errors });
       }
+      console.error('Stack trace:', error);
       res.status(500).json({ error: "Failed to create booking" });
     }
   });
@@ -478,6 +667,65 @@ export async function registerRoutes(
       res.json(updated);
     } catch (error) {
       res.status(500).json({ error: "Failed to use consumable" });
+    }
+  });
+
+  app.post("/api/consumable-tracking/remove", async (req, res) => {
+    try {
+      const { serialNumber, reason, notes } = req.body;
+      if (!serialNumber || !reason) {
+        return res.status(400).json({ error: "serialNumber and reason are required" });
+      }
+
+      const tracking = await storage.getConsumableTrackingBySerial(serialNumber);
+      if (!tracking) {
+        return res.status(404).json({ error: "Consumable not found" });
+      }
+
+      if (tracking.status !== 'available') {
+        return res.status(400).json({ error: `Consumable is already ${tracking.status}` });
+      }
+
+      const updated = await storage.updateConsumableTracking(tracking.id, {
+        status: reason, // expired, damaged, etc.
+        notes: notes || tracking.notes
+      } as any);
+
+      res.json(updated);
+    } catch (error: any) {
+      console.error('[Inventory Remove] Error:', error);
+      res.status(500).json({ error: error.message || "Failed to remove consumable" });
+    }
+  });
+
+  app.post("/api/consumable-tracking/assign", async (req, res) => {
+    try {
+      const { serialNumber, nurseId, isAdminOverride } = req.body;
+      if (!serialNumber || !nurseId) {
+        return res.status(400).json({ error: "serialNumber and nurseId are required" });
+      }
+
+      const tracking = await storage.getConsumableTrackingBySerial(serialNumber);
+      if (!tracking) {
+        return res.status(404).json({ error: "Consumable not found" });
+      }
+
+      // If not admin override, check if it's already assigned
+      if (!isAdminOverride && tracking.assignedToNurseId) {
+        if (tracking.assignedToNurseId === nurseId) {
+          return res.status(400).json({ error: "Inventory is already assigned to you" });
+        }
+        return res.status(400).json({ error: "Inventory is already assigned to another nurse. Only administrators can reassign it." });
+      }
+
+      const updated = await storage.updateConsumableTracking(tracking.id, {
+        assignedToNurseId: nurseId
+      } as any);
+
+      res.json(updated);
+    } catch (error: any) {
+      console.error('[Inventory Assign] Error:', error);
+      res.status(500).json({ error: error.message || "Failed to assign consumable" });
     }
   });
 
@@ -627,6 +875,15 @@ export async function registerRoutes(
       if (!booking) {
         return res.status(404).json({ error: "Booking not found" });
       }
+
+      console.log('Verify OTP Request:', {
+        id: req.params.id,
+        receivedOtp: otp,
+        type,
+        dbArrival: booking.arrivalOtp,
+        dbClosing: booking.closingOtp,
+        status: booking.status
+      });
 
       const correctOtp = type === 'arrival' ? booking.arrivalOtp : booking.closingOtp;
 
@@ -828,26 +1085,97 @@ export async function registerRoutes(
     try {
       // TODO: Add proper authentication check here
       // For MVP: Accept updates from any authenticated user
-      // For production: Verify user owns the booking or is a nurse assigned to it
-      const { status } = req.body;
+      const { status, checkinLatitude, checkinLongitude, rejectionReason } = req.body;
+      console.log('[PATCH /api/bookings/:id] Received request:', {
+        bookingId: req.params.id,
+        status,
+        body: req.body
+      });
+
       if (!status) {
         return res.status(400).json({ error: 'Status is required' });
       }
 
+      const updateData: any = { status };
+
+      // Handle specific status updates with additional fields
+      if (status === 'in_progress' || status === 'checked_in') {
+        if (checkinLatitude) updateData.checkin_latitude = checkinLatitude;
+        if (checkinLongitude) updateData.checkin_longitude = checkinLongitude;
+        updateData.checkin_at = new Date().toISOString();
+        // Normalize status to what DB expects if needed, or keep as passed
+        // Assuming 'in_progress' is the verified status
+        updateData.status = 'in_progress';
+      }
+
+      if (status === 'rejected') {
+        if (rejectionReason) updateData.rejection_reason = rejectionReason;
+        updateData.rejected_at = new Date().toISOString();
+      }
+
+      if (status === 'completed') {
+        updateData.completed_at = new Date().toISOString();
+      }
+
+      console.log(`[PATCH /api/bookings/${req.params.id}] Updating with:`, JSON.stringify(updateData, null, 2));
+
       const { data, error } = await supabaseAdmin
         .from('bookings')
-        .update({ status })
+        .update(updateData)
         .eq('id', req.params.id)
         .select()
-        .single();
+        .maybeSingle();
 
       if (error) {
-        console.error('Error updating booking:', error);
+        console.error(`[PATCH /api/bookings/${req.params.id}] Update error:`, error);
         return res.status(500).json({ error: error.message });
       }
 
+      if (!data) {
+        console.warn(`[PATCH /api/bookings/${req.params.id}] Booking not found for update`);
+        return res.status(404).json({ error: 'Booking not found' });
+      }
+
+      console.log(`[PATCH /api/bookings/${req.params.id}] Update successful. Status: ${data.status}`);
+
+      if (data) {
+        // Build assignment updates
+        const assignmentUpdates: any = {};
+
+        if (status === 'in_progress' || status === 'checked_in') {
+          assignmentUpdates.status = 'in_progress';
+          assignmentUpdates.checkin_at = new Date().toISOString();
+          if (checkinLatitude) assignmentUpdates.checkin_latitude = checkinLatitude;
+          if (checkinLongitude) assignmentUpdates.checkin_longitude = checkinLongitude;
+        } else if (status === 'en_route' || status === 'en-route' || status === 'on_the_way') {
+          assignmentUpdates.status = 'en_route';
+          updateData.status = 'en_route'; // Ensure and normalize booking status too
+        } else if (status === 'completed') {
+          assignmentUpdates.status = 'completed';
+          assignmentUpdates.completed_at = new Date().toISOString();
+        } else if (status === 'rejected') {
+          assignmentUpdates.status = 'rejected';
+          assignmentUpdates.rejection_reason = rejectionReason;
+          assignmentUpdates.rejected_at = new Date().toISOString();
+        }
+
+        if (Object.keys(assignmentUpdates).length > 0) {
+          await supabaseAdmin
+            .from('nurse_assignments')
+            .update(assignmentUpdates)
+            .eq('booking_id', req.params.id);
+        }
+      }
+
+      if (error) {
+        console.error('[PATCH /api/bookings/:id] Error updating booking:', error);
+        return res.status(500).json({ error: (error as any).message });
+      }
+
+      console.log('[PATCH /api/bookings/:id] Successfully updated:', data?.id);
       res.json(data);
     } catch (error) {
+      console.error('[PATCH /api/bookings/:id] Unexpected error:', error);
       res.status(500).json({ error: 'Failed to update booking' });
     }
   });
@@ -1106,6 +1434,18 @@ export async function registerRoutes(
           return res.status(500).json({ error: error.message });
         }
 
+        // Proactively update addresses if geofence is deactivated
+        if (active === false) {
+          const { error: addrError } = await supabaseAdmin
+            .from('addresses')
+            .update({ is_serviceable: false })
+            .eq('serviceable_area_id', req.params.id);
+
+          if (addrError) {
+            console.error('Error updating addresses for deactivated geofence:', addrError);
+          }
+        }
+
         res.json(data);
       }
     } catch (error) {
@@ -1165,6 +1505,142 @@ export async function registerRoutes(
   });
 
   // =====================
+  // INSTANT CARE 2.0 ENDPOINTS
+  // =====================
+
+  // Create Instant Booking + Assignment
+  app.post("/api/bookings/instant", async (req, res) => {
+    try {
+      const { userId, nurseId, addressId, serviceId, lat, lng, patientNotes } = req.body;
+
+      console.log('[Instant Care] Creating booking for user:', userId, 'nurse:', nurseId);
+
+      // 1. Get Service Details
+      const service = await storage.getService(serviceId);
+      if (!service) return res.status(404).json({ error: "Service not found" });
+
+      // 2. Generate OTPs
+      const arrivalOtp = Math.floor(1000 + Math.random() * 9000).toString();
+      const closingOtp = Math.floor(1000 + Math.random() * 9000).toString();
+
+      // 3. Create Booking
+      const bookingData = {
+        userId,
+        nurseId,
+        addressId,
+        serviceId,
+        serviceType: 'instant_care',
+        serviceName: service.name,
+        scheduledDate: new Date(),
+        scheduledTime: new Date().toLocaleTimeString(),
+        duration: service.duration,
+        basePrice: service.basePrice,
+        totalPrice: Math.round(service.basePrice * 1.5), // Multiplier for instant
+        status: 'confirmed', // Initially confirmed, will trigger assignment
+        paymentStatus: 'pending',
+        arrivalOtp,
+        closingOtp,
+        patientNotes,
+        checkinLatitude: null,
+        checkinLongitude: null,
+        checkinAt: null,
+        rejectionReason: null,
+        rejectedAt: null
+      };
+
+      // We use Supabase RPC or just sequential inserts. Sequential is fine for MVP.
+      // Insert Booking
+      const { data: booking, error: bookingError } = await supabaseAdmin
+        .from('bookings')
+        .insert(toSnakeCase(bookingData))
+        .select(`
+           *,
+           nurse:nurses(*)
+        `)
+        .single();
+
+      if (bookingError) throw bookingError;
+
+      // 4. Create Nurse Assignment
+      const assignmentData = {
+        booking_id: booking.id,
+        nurse_id: nurseId,
+        status: 'accepted', // Auto-accepted for instant care
+        assigned_at: new Date().toISOString(),
+        accepted_at: new Date().toISOString()
+      };
+
+      const { error: assignmentError } = await supabaseAdmin
+        .from('nurse_assignments')
+        .insert(assignmentData);
+
+      if (assignmentError) {
+        // Rollback booking if assignment fails (Best effort)
+        console.error('Failed to create assignment, rolling back booking...', assignmentError);
+        await supabaseAdmin.from('bookings').delete().eq('id', booking.id);
+        throw assignmentError;
+      }
+
+      console.log('[Instant Care] Success. Booking:', booking.id);
+      res.status(201).json(booking);
+
+    } catch (error: any) {
+      console.error('[Instant Care] Error:', error);
+      res.status(500).json({ error: error.message || "Failed to create instant booking" });
+    }
+  });
+
+  // Cancel Booking (with checks)
+  app.post("/api/bookings/:id/cancel", async (req, res) => {
+    try {
+      const { cancellationReason } = req.body;
+      const bookingId = req.params.id;
+
+      // Check current status
+      const { data: booking, error: fetchError } = await supabaseAdmin
+        .from('bookings')
+        .select('status')
+        .eq('id', bookingId)
+        .single();
+
+      if (fetchError || !booking) return res.status(404).json({ error: "Booking not found" });
+
+      const allowedStatuses = ['pending', 'confirmed', 'en_route', 'en-route', 'accepted'];
+      if (!allowedStatuses.includes(booking.status)) {
+        return res.status(400).json({
+          error: "Cannot cancel booking at this stage.",
+          currentStatus: booking.status
+        });
+      }
+
+      // Update Booking Status
+      const { data: updated, error: updateError } = await supabaseAdmin
+        .from('bookings')
+        .update({ status: 'cancelled' })
+        .eq('id', bookingId)
+        .select()
+        .single();
+
+      if (updateError) throw updateError;
+
+      // Also update Nurse Assignment if exists
+      await supabaseAdmin
+        .from('nurse_assignments')
+        .update({
+          status: 'cancelled',
+          rejection_reason: cancellationReason || 'User cancelled'
+        })
+        .eq('booking_id', bookingId);
+
+      res.json(updated);
+
+    } catch (error: any) {
+      console.error('[Cancel Booking] Error:', error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // =====================
   // NURSE API ENDPOINTS
   // =====================
 
@@ -1190,18 +1666,19 @@ export async function registerRoutes(
     }
   });
 
-  // Get assignments for a nurse
+  // Get assignments for a nurse (Refactored for v2.0)
   app.get("/api/nurse/:nurseId/assignments", async (req, res) => {
     try {
-      const { data, error } = await supabaseAdmin
+      // Fetch from nurse_assignments table joined with bookings
+      const { data: assignments, error } = await supabaseAdmin
         .from('nurse_assignments')
         .select(`
-  *,
-  booking: bookings(
+          *,
+          booking:bookings(
             *,
-    user: profiles(*),
-    address: addresses(*)
-  )
+            user:profiles(*),
+            address:addresses(*)
+          )
         `)
         .eq('nurse_id', req.params.nurseId)
         .order('assigned_at', { ascending: false });
@@ -1211,8 +1688,30 @@ export async function registerRoutes(
         return res.status(500).json({ error: error.message });
       }
 
-      res.json(data || []);
+      // Transform if necessary, but returning direct shape is often cleaner.
+      // Frontend expects { id, booking_id, status, booking: {...} }
+      // The query above returns exactly that structure (assignment has id, booking_id, status, and linked booking).
+
+      // We might need to map snake_case to camelCase if frontend strictness requires it, 
+      // but usually `toCamelCase` is handled in frontend api layer.
+      // However, the previous implementation did manual mapping. Let's send raw and let frontend handle or map here.
+      // To be safe and compatible with existing `NurseDashboard.tsx`:
+
+      const mappedAssignments = assignments?.map(a => ({
+        id: a.id,
+        booking_id: a.booking_id,
+        nurse_id: a.nurse_id,
+        status: a.status,
+        assigned_at: a.assigned_at,
+        accepted_at: a.accepted_at,
+        checkin_at: a.checkin_at,
+        completed_at: a.completed_at,
+        booking: a.booking
+      })) || [];
+
+      res.json(mappedAssignments);
     } catch (error) {
+      console.error('Assignments Error:', error);
       res.status(500).json({ error: "Failed to fetch assignments" });
     }
   });
@@ -1256,6 +1755,124 @@ export async function registerRoutes(
           .from('bookings')
           .update({ status: bookingStatus })
           .eq('id', data.booking_id);
+      } else if (status === 'rejected') {
+        console.log(`[Reassignment] Assignment ${req.params.id} rejected. Booking ID: ${data.booking_id}`);
+        try {
+          // 1. Fetch booking with address and service
+          const { data: booking, error: bookingError } = await supabaseAdmin
+            .from('bookings')
+            .select('*, address:addresses(*), service:services(*)')
+            .eq('id', data.booking_id)
+            .single();
+
+          if (bookingError || !booking) {
+            console.error('[Reassignment] Failed to fetch booking details:', bookingError);
+            return;
+          }
+
+
+
+          // 2. Find available alternative nurses
+          const lat = parseFloat(booking.address.lat);
+          const lng = parseFloat(booking.address.lng);
+          const serviceId = booking.service_id;
+          const point: [number, number] = [lng, lat];
+
+          // Fetch active Serviceable Areas
+          const { data: areas, error: areaError } = await supabaseAdmin
+            .from('serviceable_areas')
+            .select('*')
+            .eq('active', true);
+
+          if (areaError) throw areaError;
+
+          let matchedArea = null;
+          for (const area of areas) {
+            if (!area.geometry) continue;
+            const polygon = parseGeoJSON(area.geometry);
+            for (const poly of polygon) {
+              if (isPointInPolygon(point, poly)) {
+                matchedArea = area;
+                break;
+              }
+            }
+            if (matchedArea) break;
+          }
+
+          if (matchedArea) {
+
+            // Find providers in this area
+            const { data: areaAssignments } = await supabaseAdmin
+              .from('provider_service_areas')
+              .select('provider_id')
+              .eq('area_id', matchedArea.id)
+              .eq('provider_type', 'nurse');
+
+            if (areaAssignments && areaAssignments.length > 0) {
+              const areaProviderIds = areaAssignments.map(a => a.provider_id);
+
+              // Filter by service
+              const { data: serviceAssignments } = await supabaseAdmin
+                .from('provider_services')
+                .select('provider_id')
+                .eq('service_id', serviceId)
+                .eq('provider_type', 'nurse')
+                .in('provider_id', areaProviderIds);
+
+              if (serviceAssignments && serviceAssignments.length > 0) {
+                const validProviderIds = serviceAssignments.map(s => s.provider_id);
+
+
+                // Fetch nurses who are available and NOT the one who rejected
+                const { data: altNurses } = await supabaseAdmin
+                  .from('nurses')
+                  .select('*')
+                  .in('id', validProviderIds)
+                  .eq('available', true)
+                  .neq('id', data.nurse_id);
+
+                if (altNurses && altNurses.length > 0) {
+                  // Pick the first available alternative nurse
+                  const nextNurse = altNurses[0];
+                  console.log(`[Reassignment] Found replacement nurse: ${nextNurse.name} (${nextNurse.id})`);
+
+                  // Create new pending assignment for the replacement nurse
+                  const { error: newAssignError } = await supabaseAdmin
+                    .from('nurse_assignments')
+                    .insert({
+                      booking_id: booking.id,
+                      nurse_id: nextNurse.id,
+                      status: 'pending',
+                      assigned_at: new Date().toISOString()
+                    });
+
+                  if (!newAssignError) {
+                    // Update booking specifically with the new nurse ID
+                    await supabaseAdmin
+                      .from('bookings')
+                      .update({ nurse_id: nextNurse.id })
+                      .eq('id', booking.id);
+
+                    console.log(`[Reassignment] Successfully reassigned booking ${booking.id} to ${nextNurse.id}`);
+                    return;
+                  } else {
+                    console.error('[Reassignment] Failed to create new assignment:', newAssignError);
+                  }
+                }
+              }
+            }
+          }
+
+          // If we reach here, no nurse was found or logic fell through
+          console.log(`[Reassignment] No alternative nurse found for booking ${booking.id}. Updating status to rescheduling_required.`);
+          await supabaseAdmin
+            .from('bookings')
+            .update({ status: 'rescheduling_required' })
+            .eq('id', booking.id);
+
+        } catch (reassignError) {
+          console.error('[Reassignment] Error during auto-reassignment:', reassignError);
+        }
       }
 
       res.json(data);
@@ -1484,34 +2101,91 @@ export async function registerRoutes(
     }
   });
 
-  // Update schedule/availability
-  app.put("/api/nurse/:nurseId/availability", async (req, res) => {
+  // Get nurse schedule (weekly shifts)
+  app.get("/api/nurse/:nurseId/schedule", async (req, res) => {
     try {
-      const { slots } = req.body; // Array of { date, timeSlot, isBooked }
+      const { data, error } = await supabaseAdmin
+        .from('nurse_shifts')
+        .select('*')
+        .eq('nurse_id', req.params.nurseId)
+        .eq('is_active', true);
+
+      if (error) throw error;
+      res.json(data || []);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Update nurse schedule (weekly shifts)
+  app.put("/api/nurse/:nurseId/schedule", async (req, res) => {
+    try {
+      const { shifts } = req.body; // Array of { day_of_week, start_time, end_time, is_active }
       const nurseId = req.params.nurseId;
 
-      // Simplistic implementation: delete and re-insert for the given dates
-      // In production, we'd do a more careful merge
-      const datesToClear = [...new Set(slots.map((s: any) => s.date))];
+      // Delete existing shifts
+      const { error: deleteError } = await supabaseAdmin
+        .from('nurse_shifts')
+        .delete()
+        .eq('nurse_id', nurseId);
 
-      for (const date of datesToClear) {
-        await supabaseAdmin
-          .from('availability')
-          .delete()
-          .eq('nurse_id', nurseId)
-          .eq('date', date);
+      if (deleteError) throw deleteError;
+
+      // Insert new shifts
+      if (shifts && shifts.length > 0) {
+        const { error: insertError } = await supabaseAdmin
+          .from('nurse_shifts')
+          .insert(shifts.map((s: any) => ({
+            nurse_id: nurseId,
+            day_of_week: s.dayOfWeek || s.day_of_week,
+            start_time: s.startTime || s.start_time,
+            end_time: s.endTime || s.end_time,
+            is_active: s.isActive !== undefined ? s.isActive : (s.is_active !== undefined ? s.is_active : true)
+          })));
+
+        if (insertError) throw insertError;
       }
 
-      const { error: insertError } = await supabaseAdmin
-        .from('availability')
-        .insert(slots.map((s: any) => ({
-          nurse_id: nurseId,
-          date: s.date,
-          time_slot: s.timeSlot,
-          is_booked: s.isBooked || false
-        })));
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
 
-      if (insertError) throw insertError;
+  // Get/Update specific availability slots
+  app.get("/api/nurse/:nurseId/availability", async (req, res) => {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('nurse_availability')
+        .select('*')
+        .eq('nurse_id', req.params.nurseId)
+        .gte('start_time', new Date().toISOString());
+
+      if (error) throw error;
+      res.json(data || []);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/nurse/:nurseId/availability", async (req, res) => {
+    try {
+      const { slots } = req.body; // Array of { start_time, end_time, status }
+      const nurseId = req.params.nurseId;
+
+      // Simplistic implementation for specific slots
+      if (slots && slots.length > 0) {
+        const { error: insertError } = await supabaseAdmin
+          .from('nurse_availability')
+          .upsert(slots.map((s: any) => ({
+            nurse_id: nurseId,
+            start_time: s.startTime || s.start_time,
+            end_time: s.endTime || s.end_time,
+            status: s.status || 'available'
+          })));
+
+        if (insertError) throw insertError;
+      }
 
       res.json({ success: true });
     } catch (error: any) {
@@ -2170,9 +2844,10 @@ export async function registerRoutes(
       const { data, error } = await supabaseAdmin
         .from('consumable_tracking')
         .select(`
-  *,
-  consumable: consumables(*)
-    `)
+          *,
+          consumable: consumables(*),
+          assigned_nurse: nurses(id, name)
+        `)
         .order('expiry_date', { ascending: true });
 
       if (error) {
@@ -2695,12 +3370,16 @@ export async function registerRoutes(
         });
       }
 
+      // Randomize nurse order for fair distribution of bookings
+      const shuffledNurses = finalNurses.sort(() => Math.random() - 0.5);
+
       res.json({
         serviceable: true,
         areaId: matchedArea.id,
         areaName: matchedArea.name,
-        availableProviders: finalNurses,
-        isImmediate: isImmediate
+        availableProviders: shuffledNurses,
+        isImmediate: isImmediate,
+        immediateCarePriceMultiplier: service?.immediateCarePriceMultiplier || 1.5
       });
 
     } catch (error: any) {

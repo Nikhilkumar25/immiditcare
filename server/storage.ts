@@ -1,6 +1,6 @@
 import { db } from "./db";
 import {
-  profiles, addresses, nurses, bookings, availability, services, bookingActivities, bookingConsumables,
+  profiles, addresses, nurses, bookings, nurseAvailability, nurseShifts, services, bookingActivities, bookingConsumables,
   doctors as doctorsTable, bookingChecklists, doctorTasks, bookingCommunications, serviceAddons,
   consumables as consumablesTable, consumableTracking, providerServiceAreas, providerServices,
   type Profile, type InsertProfile,
@@ -243,24 +243,24 @@ export class DatabaseStorage implements IStorage {
 
   // Availability
   async getNurseAvailability(nurseId: string, date: Date): Promise<Availability[]> {
-    return db.select().from(availability)
+    return db.select().from(nurseAvailability)
       .where(
         and(
-          eq(availability.nurseId, nurseId),
-          gte(availability.date, date)
+          eq(nurseAvailability.nurseId, nurseId),
+          gte(nurseAvailability.startTime, date)
         )
       );
   }
 
   async createAvailability(avail: InsertAvailability): Promise<Availability> {
-    const result = await db.insert(availability).values(avail).returning();
+    const result = await db.insert(nurseAvailability).values(avail).returning();
     return result[0];
   }
 
   async blockTimeSlot(id: string, bookingId: string): Promise<Availability | undefined> {
-    const result = await db.update(availability)
-      .set({ isBooked: true, bookingId })
-      .where(eq(availability.id, id))
+    const result = await db.update(nurseAvailability)
+      .set({ status: 'booked', bookingId })
+      .where(eq(nurseAvailability.id, id))
       .returning();
     return result[0];
   }

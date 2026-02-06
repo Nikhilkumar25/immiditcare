@@ -106,7 +106,7 @@ export default function Home() {
             </div>
 
             <div className="hidden md:block">
-              <Link href="/instant-help">
+              <Link href="/instant-care">
                 <Card className="p-6 bg-gradient-to-br from-red-500 to-red-600 text-white cursor-pointer hover:shadow-xl transition-all transform hover:scale-[1.02]" data-testid="card-instant-help">
                   <div className="flex items-center gap-4 mb-4">
                     <div className="w-16 h-16 rounded-2xl bg-white/20 flex items-center justify-center">

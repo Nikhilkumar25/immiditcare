@@ -14,7 +14,7 @@ import { toast } from '@/hooks/use-toast';
 import type { Address } from '@shared/schema';
 
 // Lazy load map component to avoid SSR issues with Mapbox
-const MapAddressPicker = lazy(() => 
+const MapAddressPicker = lazy(() =>
   import('./MapAddressPicker').then(module => ({ default: module.MapAddressPicker }))
 );
 
@@ -82,9 +82,9 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
   });
 
   const resetForm = () => {
-    setFormData({ 
-      label: '', 
-      full: '', 
+    setFormData({
+      label: '',
+      full: '',
       houseNumber: '',
       floorNumber: '',
       landmark: '',
@@ -93,7 +93,7 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
       pincode: '',
       latitude: null,
       longitude: null,
-      isDefault: false 
+      isDefault: false
     });
     setEditingId(null);
     setInputMode('map');
@@ -171,7 +171,7 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
       <div className="text-center py-6">
         <MapPin className="w-10 h-10 text-gray-300 mx-auto mb-3" />
         <p className="text-gray-600 mb-4">Sign in to save and manage your addresses</p>
-        <Button 
+        <Button
           onClick={() => window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname)}
           data-testid="button-login-address"
         >
@@ -186,17 +186,36 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
       {addresses.map((address) => (
         <Card
           key={address.id}
-          className="p-4 cursor-pointer hover:border-primary transition-colors"
-          onClick={() => onSelectAddress?.(address)}
+          className={`p-4 cursor-pointer transition-colors ${!address.isServiceable
+            ? 'opacity-70 bg-gray-50 cursor-not-allowed border-dashed'
+            : 'hover:border-primary'
+            }`}
+          onClick={() => {
+            if (address.isServiceable) {
+              onSelectAddress?.(address);
+            } else {
+              // Handled by the Notify Me button inside the card or the general toast
+              toast({
+                title: "Outside Service Zone",
+                description: "We are expanding rapidly and will be in your area soon.",
+              });
+            }
+          }}
         >
           <div className="flex items-start justify-between">
             <div className="flex items-start gap-3 flex-1">
-              <MapPin className="w-4 h-4 text-primary mt-0.5" />
+              <MapPin className={`w-4 h-4 mt-0.5 ${!address.isServiceable ? 'text-gray-400' : 'text-primary'}`} />
               <div className="flex-1">
                 <div className="flex items-center gap-2">
-                  <span className="font-medium">{address.label}</span>
+                  <span className={`font-medium ${!address.isServiceable ? 'text-gray-500' : ''}`}>{address.label}</span>
                   {address.isDefault && (
                     <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded">Default</span>
+                  )}
+                  {!address.isServiceable && (
+                    <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded font-medium flex items-center gap-1">
+                      <MapPin className="w-3 h-3" />
+                      Out of Service Zone
+                    </span>
                   )}
                 </div>
                 {(address.houseNumber || address.floorNumber) && (
@@ -207,6 +226,35 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
                 <p className="text-sm text-gray-500 mt-0.5">{address.full}</p>
                 {address.landmark && (
                   <p className="text-xs text-gray-400 mt-0.5">Near: {address.landmark}</p>
+                )}
+                {!address.isServiceable && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-3 text-xs border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (user?.id) {
+                        supabaseApi.createServiceInterest({
+                          userId: user.id,
+                          addressId: address.id
+                        }).then(() => {
+                          toast({
+                            title: "Interest Noted!",
+                            description: "We'll notify you as soon as we launch in your area.",
+                          });
+                        }).catch((err: any) => {
+                          toast({
+                            title: "Error",
+                            description: "Failed to record interest. Please try again.",
+                            variant: "destructive"
+                          });
+                        });
+                      }
+                    }}
+                  >
+                    Notify Me
+                  </Button>
                 )}
               </div>
             </div>
@@ -269,7 +317,7 @@ export function AddressManager({ onSelectAddress }: { onSelectAddress?: (address
                     <Loader2 className="w-8 h-8 animate-spin text-primary" />
                   </div>
                 }>
-                  <MapAddressPicker 
+                  <MapAddressPicker
                     onLocationSelect={handleMapLocationSelect}
                     initialLat={formData.latitude ? parseFloat(formData.latitude) : undefined}
                     initialLng={formData.longitude ? parseFloat(formData.longitude) : undefined}

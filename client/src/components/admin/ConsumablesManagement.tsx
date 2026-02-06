@@ -10,7 +10,10 @@ import {
     AlertTriangle,
     Download,
     Calendar,
+    User,
+    RefreshCw,
 } from 'lucide-react';
+import { InventoryRemovalDialog, InventoryAssignmentDialog } from '@/components/nurse/InventoryActionDialogs';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -69,6 +72,8 @@ interface InventoryItem {
     used_at?: string;
     booking_id?: string;
     consumable?: Consumable;
+    assigned_nurse?: { id: string, name: string };
+    assignedToNurseId?: string;
 }
 
 export default function ConsumablesManagement() {
@@ -79,6 +84,10 @@ export default function ConsumablesManagement() {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [selectedConsumable, setSelectedConsumable] = useState<Consumable | null>(null);
     const [consumableToDelete, setConsumableToDelete] = useState<Consumable | null>(null);
+    const [showRemovalDialog, setShowRemovalDialog] = useState(false);
+    const [showAssignDialog, setShowAssignDialog] = useState(false);
+    const [selectedSerial, setSelectedSerial] = useState<string | undefined>(undefined);
+    const [selectedNurseId, setSelectedNurseId] = useState<string | undefined>(undefined);
 
     // Form state
     const [formData, setFormData] = useState({
@@ -494,6 +503,8 @@ export default function ConsumablesManagement() {
                                         <TableHead>Batch</TableHead>
                                         <TableHead>Expiry Date</TableHead>
                                         <TableHead>Status</TableHead>
+                                        <TableHead>Assigned To</TableHead>
+                                        <TableHead>Actions</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -516,6 +527,44 @@ export default function ConsumablesManagement() {
                                                 <Badge className={cn('border-0 capitalize', getStatusBadge(item.status))}>
                                                     {item.status}
                                                 </Badge>
+                                            </TableCell>
+                                            <TableCell>
+                                                {item.assigned_nurse ? (
+                                                    <div className="flex items-center gap-2">
+                                                        <User className="w-4 h-4 text-gray-400" />
+                                                        <span className="text-sm">{item.assigned_nurse.name}</span>
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-xs text-gray-400 italic">Unassigned</span>
+                                                )}
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="flex items-center gap-2">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        title="Reassign"
+                                                        onClick={() => {
+                                                            setSelectedSerial(item.serial_number);
+                                                            setSelectedNurseId(item.assigned_nurse?.id);
+                                                            setShowAssignDialog(true);
+                                                        }}
+                                                    >
+                                                        <RefreshCw className="w-4 h-4 text-primary" />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        title="Report Wastage"
+                                                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                                        onClick={() => {
+                                                            setSelectedSerial(item.serial_number);
+                                                            setShowRemovalDialog(true);
+                                                        }}
+                                                    >
+                                                        <AlertTriangle className="w-4 h-4" />
+                                                    </Button>
+                                                </div>
                                             </TableCell>
                                         </TableRow>
                                     ))}
@@ -817,6 +866,26 @@ export default function ConsumablesManagement() {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+
+            <InventoryRemovalDialog
+                isOpen={showRemovalDialog}
+                onClose={() => {
+                    setShowRemovalDialog(false);
+                    setSelectedSerial(undefined);
+                }}
+                prefilledSerial={selectedSerial}
+            />
+
+            <InventoryAssignmentDialog
+                isOpen={showAssignDialog}
+                onClose={() => {
+                    setShowAssignDialog(false);
+                    setSelectedSerial(undefined);
+                }}
+                nurseId={selectedNurseId || ''}
+                serialToReassign={selectedSerial}
+                isAdmin={true}
+            />
         </div>
     );
 }

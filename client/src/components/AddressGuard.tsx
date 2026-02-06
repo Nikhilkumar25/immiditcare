@@ -12,7 +12,7 @@ interface AddressGuardProps {
 
 export function AddressGuard({ children }: AddressGuardProps) {
   const { user } = useAuth();
-  const { addresses, isReady } = useAddress();
+  const { addresses, selectedAddress, isReady } = useAddress();
   const [location] = useLocation();
   const [showAddressPrompt, setShowAddressPrompt] = useState(false);
 
@@ -20,12 +20,18 @@ export function AddressGuard({ children }: AddressGuardProps) {
     if (!user || !isReady) return;
 
     // Check if user is on a booking flow page
-    const isBookingFlow = location.startsWith('/book/') || location === '/instant-help';
-    
-    if (isBookingFlow && addresses.length === 0) {
+    const isBookingFlow = location.startsWith('/book/') || location === '/instant-care';
+
+    // Enforcement: Must have at least one serviceable address and selected address must be serviceable
+    const hasServiceableAddress = addresses.some(a => a.isServiceable);
+    const currentAddressNotServiceable = selectedAddress && !selectedAddress.isServiceable;
+
+    if (isBookingFlow && (addresses.length === 0 || !hasServiceableAddress || currentAddressNotServiceable)) {
       setShowAddressPrompt(true);
+    } else {
+      setShowAddressPrompt(false);
     }
-  }, [user, isReady, addresses, location]);
+  }, [user, isReady, addresses, selectedAddress, location]);
 
   if (!user || !isReady) {
     return <>{children}</>;
@@ -34,7 +40,7 @@ export function AddressGuard({ children }: AddressGuardProps) {
   return (
     <>
       {children}
-      
+
       <Dialog open={showAddressPrompt} onOpenChange={setShowAddressPrompt}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
@@ -43,9 +49,9 @@ export function AddressGuard({ children }: AddressGuardProps) {
                 <MapPin className="w-6 h-6 text-primary" />
               </div>
               <div>
-                <DialogTitle>Add Delivery Address</DialogTitle>
+                <DialogTitle>Service Location Required</DialogTitle>
                 <DialogDescription>
-                  Please add an address to continue booking
+                  Please select or add an address within our active service zones to continue
                 </DialogDescription>
               </div>
             </div>

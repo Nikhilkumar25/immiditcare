@@ -22,6 +22,8 @@ import CompleteProfile from "@/pages/CompleteProfile";
 import Profile from "@/pages/Profile";
 import PatientFeedback from "@/pages/PatientFeedback";
 import VisitTracking from "@/pages/VisitTracking";
+import DoctorDashboard from "@/pages/DoctorDashboard";
+import DoctorLogin from "@/pages/DoctorLogin";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -42,6 +44,8 @@ function Router() {
         <Route path="/profile" component={Profile} />
         <Route path="/feedback/:bookingId" component={PatientFeedback} />
         <Route path="/tracking/:bookingId" component={VisitTracking} />
+        <Route path="/doctor" component={DoctorDashboard} />
+        <Route path="/doctor/login" component={DoctorLogin} />
         <Route component={NotFound} />
       </Switch>
     </AddressGuard>
